@@ -14,55 +14,42 @@ const viewerCode = document.querySelector("#viewer-code code");
 const viewerCopy = document.querySelector("#viewer-copy");
 const viewerClose = document.querySelector("#viewer-close");
 const viewerReset = document.querySelector("#viewer-reset");
-const langEnButton = document.querySelector("#lang-en");
-const langZhButton = document.querySelector("#lang-zh");
 const heroEyebrow = document.querySelector("#hero-eyebrow");
 const heroTitle = document.querySelector("#hero-title");
 const viewerControlsLabel = document.querySelector("#viewer-controls-label");
 const viewerFormulaLabel = document.querySelector("#viewer-formula-label");
 const viewerCodeLabel = document.querySelector("#viewer-code-label");
 let openAnimationFrame = 0;
-let currentLanguage = "en";
-
 const UI_TEXT = {
-  en: {
-    heroEyebrow: "Mathematical Curve Motion",
-    heroTitle: "A Gallery of Mathematical Loading Animations",
-    galleryLabel: "Mathematical curve animation gallery",
-    controls: "Controls",
-    formula: "Formula",
-    code: "Code",
-    reset: "Reset",
-    copy: "Copy",
-    copied: "Copied",
-    copyFailed: "Failed",
-    close: "Close",
-    ariaOpen: "Open enlarged preview and code for",
-  },
-  zh: {
-    heroEyebrow: "Mathematical Curve Motion",
-    heroTitle: "基于数学曲线的加载动画集",
-    galleryLabel: "数学曲线动画画廊",
-    controls: "配置项",
-    formula: "公式",
-    code: "代码",
-    reset: "重置",
-    copy: "复制",
-    copied: "已复制",
-    copyFailed: "复制失败",
-    close: "关闭",
-    ariaOpen: "查看放大预览与代码：",
-  },
+  heroEyebrow: "数学曲线运动",
+  heroTitle: "基于数学曲线的加载动画集",
+  galleryLabel: "数学曲线动画画廊",
+  controls: "配置项",
+  formula: "公式",
+  code: "代码",
+  reset: "重置",
+  copy: "复制",
+  copied: "已复制",
+  copyFailed: "复制失败",
+  close: "关闭",
+  ariaOpen: "查看放大预览与代码：",
 };
 
 const CONTROL_DEFS = [
-  { key: "particleCount", labelEn: "Particles", labelZh: "粒子数", min: 24, max: 140, step: 1 },
-  { key: "trailSpan", labelEn: "Trail", labelZh: "尾迹长度", min: 0.12, max: 0.68, step: 0.01 },
-  { key: "durationMs", labelEn: "Loop", labelZh: "循环时长", min: 2400, max: 12000, step: 100 },
-  { key: "pulseDurationMs", labelEn: "Pulse", labelZh: "呼吸时长", min: 1800, max: 10000, step: 100 },
-  { key: "rotationDurationMs", labelEn: "Rotate", labelZh: "旋转时长", min: 6000, max: 60000, step: 500 },
-  { key: "strokeWidth", labelEn: "Stroke", labelZh: "轨迹粗细", min: 2.5, max: 7.5, step: 0.1 },
+  { key: "particleCount", label: "粒子数", min: 1, max: 140, step: 1 },
+  { key: "trailSpan", label: "尾迹长度", min: 0.12, max: 0.68, step: 0.01 },
+  { key: "durationMs", label: "循环时长", min: 2400, max: 12000, step: 100 },
+  { key: "pulseDurationMs", label: "呼吸时长", min: 1800, max: 10000, step: 100 },
+  { key: "rotationDurationMs", label: "旋转时长", min: 6000, max: 60000, step: 500 },
+  { key: "strokeWidth", label: "轨迹粗细", min: 0.1, max: 3.6, step: 0.1 },
 ];
+
+function getPolygonRadius(angle, sides, circumRadius) {
+  const sector = (Math.PI * 2) / sides;
+  const normalized = ((angle % sector) + sector) % sector;
+  const localAngle = normalized - sector / 2;
+  return (circumRadius * Math.cos(Math.PI / sides)) / Math.cos(localAngle);
+}
 
 const curves = [
   {
@@ -345,7 +332,7 @@ const curves = [
     formula: [
       "x(t) = 50 + ((R-r) cos t + d cos((R-r)t/r)) · 3.05",
       "y(t) = 50 + ((R-r) sin t - d sin((R-r)t/r)) · 3.05",
-      "R = 8.2, r = 2.7 + 0.45s, d = 4.8 + 1.2s",
+      "R = 9, r = 3, d = 4.6 + 0.9s",
     ].join("\n"),
     rotate: false,
     particleCount: 82,
@@ -356,14 +343,307 @@ const curves = [
     strokeWidth: 4.6,
     point(progress, detailScale) {
       const t = progress * Math.PI * 2;
-      const R = 8.2;
-      const r = 2.7 + detailScale * 0.45;
-      const d = 4.8 + detailScale * 1.2;
+      // Keep R/r rational so the hypotrochoid closes cleanly over one cycle.
+      const R = 9;
+      const r = 3;
+      const d = 4.6 + detailScale * 0.9;
       const x = (R - r) * Math.cos(t) + d * Math.cos(((R - r) / r) * t);
       const y = (R - r) * Math.sin(t) - d * Math.sin(((R - r) / r) * t);
       return {
         x: 50 + x * 3.05,
         y: 50 + y * 3.05,
+      };
+    },
+  },
+  {
+    name: "Epicycloid Crown",
+    tag: "Outer Cycloid",
+    descriptionEn: "Rolling the circle on the outside creates sharp cusps, so the loader reads like a rotating crown or petaled gear.",
+    descriptionZh: "让小圆沿外侧滚动后会生成一圈清晰尖点，所以这条轨迹会像一顶旋转花冠或花瓣齿轮。",
+    formula: [
+      "u(t) = ((R+r) cos t - r cos((R+r)t/r), (R+r) sin t - r sin((R+r)t/r))",
+      "(x, y) = 50 + u(t) · (4.9 + 0.35s)",
+      "R = 4, r = 1",
+    ].join("\n"),
+    rotate: true,
+    particleCount: 84,
+    trailSpan: 0.34,
+    durationMs: 5000,
+    rotationDurationMs: 30000,
+    pulseDurationMs: 4300,
+    strokeWidth: 4.4,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const R = 4;
+      const r = 1;
+      const x = (R + r) * Math.cos(t) - r * Math.cos(((R + r) / r) * t);
+      const y = (R + r) * Math.sin(t) - r * Math.sin(((R + r) / r) * t);
+      const scale = 4.9 + detailScale * 0.35;
+      return {
+        x: 50 + x * scale,
+        y: 50 + y * scale,
+      };
+    },
+  },
+  {
+    name: "Epitrochoid Bloom",
+    tag: "Outer Spirograph",
+    descriptionEn: "Offsetting the tracing point on an outward-rolling circle opens the loops into airy petals that feel more floral than mechanical.",
+    descriptionZh: "把描点放到外滚圆的偏移位置后，回环会被拉成更通透的花瓣，看起来比机械轨迹更像一朵花。",
+    formula: [
+      "x(t) = 50 + ((R+r) cos t - d cos((R+r)t/r)) · 4.2",
+      "y(t) = 50 + ((R+r) sin t - d sin((R+r)t/r)) · 4.2",
+      "R = 4.8, r = 1.6, d = 2.4 + 0.8s",
+    ].join("\n"),
+    rotate: false,
+    particleCount: 86,
+    trailSpan: 0.4,
+    durationMs: 7400,
+    rotationDurationMs: 42000,
+    pulseDurationMs: 6200,
+    strokeWidth: 4.5,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const R = 4.8;
+      const r = 1.6;
+      const d = 2.4 + detailScale * 0.8;
+      const x = (R + r) * Math.cos(t) - d * Math.cos(((R + r) / r) * t);
+      const y = (R + r) * Math.sin(t) - d * Math.sin(((R + r) / r) * t);
+      return {
+        x: 50 + x * 4.2,
+        y: 50 + y * 4.2,
+      };
+    },
+  },
+  {
+    name: "Astroid Echo",
+    tag: "x = a cos³ t, y = a sin³ t",
+    descriptionEn: "Cubing the sine and cosine rounds the sides but sharpens the corners, giving the motion a crisp four-point star pulse.",
+    descriptionZh: "把正弦和余弦做三次方后，边会被压圆、四角会被拉尖，所以动画会像一颗干净利落的四角星在脉动。",
+    formula: [
+      "a = 26 + 3s",
+      "x(t) = 50 + a cos³ t",
+      "y(t) = 50 + a sin³ t",
+    ].join("\n"),
+    rotate: true,
+    particleCount: 72,
+    trailSpan: 0.28,
+    durationMs: 5200,
+    rotationDurationMs: 28000,
+    pulseDurationMs: 4200,
+    strokeWidth: 4.8,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const a = 26 + detailScale * 3;
+      return {
+        x: 50 + a * Math.cos(t) ** 3,
+        y: 50 + a * Math.sin(t) ** 3,
+      };
+    },
+  },
+  {
+    name: "Superformula Bloom",
+    tag: "Superformula",
+    descriptionEn: "The superformula can slide between petals, spikes, and polygons with tiny exponent changes, so the loader feels like a living mathematical emblem.",
+    descriptionZh: "超公式只靠细小的指数变化，就能在花瓣、尖刺和多边形之间游走，所以这条轨迹会像一枚活着的数学徽章。",
+    formula: [
+      "q(t) = (|cos(mt/4)|^n2 + |sin(mt/4)|^n3)^(-1/n1)",
+      "m = 7, n1 = 0.42 + 0.18s",
+      "n2 = n3 = 1.3 + 0.5s",
+      "x(t) = 50 + cos t · q(t) · (16.8 + 3.2s)",
+      "y(t) = 50 + sin t · q(t) · (16.8 + 3.2s)",
+    ].join("\n"),
+    rotate: true,
+    particleCount: 90,
+    trailSpan: 0.3,
+    durationMs: 6800,
+    rotationDurationMs: 34000,
+    pulseDurationMs: 5600,
+    strokeWidth: 4.2,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const m = 7;
+      const n1 = 0.42 + detailScale * 0.18;
+      const n2 = 1.3 + detailScale * 0.5;
+      const n3 = 1.3 + detailScale * 0.5;
+      const term1 = Math.abs(Math.cos((m * t) / 4)) ** n2;
+      const term2 = Math.abs(Math.sin((m * t) / 4)) ** n3;
+      const radius = Math.max(term1 + term2, 1e-6) ** (-1 / n1);
+      const scale = 16.8 + detailScale * 3.2;
+      return {
+        x: 50 + Math.cos(t) * radius * scale,
+        y: 50 + Math.sin(t) * radius * scale,
+      };
+    },
+  },
+  {
+    name: "Hexagon Pulse",
+    tag: "Regular Hexagon",
+    descriptionEn: "A true six-sided radial support function keeps each edge flat and each corner crisp, so the motion feels more like a geometric badge than a flower.",
+    descriptionZh: "这次直接用正六边形的径向支撑函数来构形，所以边会保持平直、角会保持清脆，整体更像几何徽章而不是花形曲线。",
+    formula: [
+      "ρ(θ) = R cos(π/6) / cos(mod(θ, π/3) - π/6)",
+      "θ(t) = t + π/6",
+      "R = 12.4 + 1.5s",
+      "(x, y) = 50 + ρ(θ)(cos θ, sin θ) · 1.95",
+    ].join("\n"),
+    rotate: true,
+    particleCount: 68,
+    trailSpan: 0.24,
+    durationMs: 4700,
+    rotationDurationMs: 24000,
+    pulseDurationMs: 4000,
+    strokeWidth: 4.9,
+    point(progress, detailScale) {
+      const theta = progress * Math.PI * 2 + Math.PI / 6;
+      const radius = getPolygonRadius(theta, 6, 12.4 + detailScale * 1.5);
+      return {
+        x: 50 + Math.cos(theta) * radius * 1.95,
+        y: 50 + Math.sin(theta) * radius * 1.95,
+      };
+    },
+  },
+  {
+    name: "Gear Bloom",
+    tag: "12-Tooth Gear",
+    descriptionEn: "A base circle plus sharply sharpened cosine teeth turns the ring into a compact gear, landing much closer to mechanical drafting than floral ornament.",
+    descriptionZh: "基础圆环叠加被大幅锐化的余弦齿槽后，整条轨迹会更像一枚紧凑齿轮，明显更接近机械制图而不是花纹装饰。",
+    formula: [
+      "r(t) = 10.4 + (4.2 + 1.1s)|cos(6t)|^(4.8 + 1.4s)",
+      "x(t) = 50 + cos t · r(t) · 2.08",
+      "y(t) = 50 + sin t · r(t) · 2.08",
+    ].join("\n"),
+    rotate: true,
+    particleCount: 84,
+    trailSpan: 0.26,
+    durationMs: 5600,
+    rotationDurationMs: 20000,
+    pulseDurationMs: 4500,
+    strokeWidth: 4.6,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const toothDepth = 4.2 + detailScale * 1.1;
+      const sharpness = 4.8 + detailScale * 1.4;
+      const radius = 10.4 + toothDepth * Math.abs(Math.cos(6 * t)) ** sharpness;
+      return {
+        x: 50 + Math.cos(t) * radius * 2.08,
+        y: 50 + Math.sin(t) * radius * 2.08,
+      };
+    },
+  },
+  {
+    name: "Precessing Orbit",
+    tag: "Apsidal Precession",
+    descriptionEn: "Letting the radial cycle lag behind the angular cycle makes the periapsis rotate turn after turn, producing the classic rosette-like precession trace.",
+    descriptionZh: "让半径变化的节奏略慢于角速度后，近日点就会一圈圈偏转，于是轨道会展开成天体力学里非常典型的玫瑰形进动轨迹。",
+    formula: [
+      "φ(t) = t,   r(t) = p / (1 + e cos(4t/5))",
+      "t spans five orbital turns",
+      "p = 8.6 + 1.1s, e = 0.54",
+      "(x, y) = 50 + r(t)(cos φ, sin φ) · 2.12",
+    ].join("\n"),
+    rotate: false,
+    particleCount: 94,
+    trailSpan: 0.18,
+    durationMs: 8600,
+    rotationDurationMs: 44000,
+    pulseDurationMs: 6200,
+    strokeWidth: 4.1,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2 * 5;
+      const semiLatusRectum = 8.6 + detailScale * 1.1;
+      const eccentricity = 0.54;
+      const radius =
+        semiLatusRectum / (1 + eccentricity * Math.cos((4 * t) / 5));
+      return {
+        x: 50 + Math.cos(t) * radius * 2.12,
+        y: 50 + Math.sin(t) * radius * 2.12,
+      };
+    },
+  },
+  {
+    name: "Spherical Helix",
+    tag: "Sphere Spiral",
+    descriptionEn: "A fast longitude sweep wrapped over a slow polar sweep traces a spiral on the surface of a sphere, then projects it back into a front-view globe.",
+    descriptionZh: "让经度快速旋转、纬度缓慢从北极走到南极，就能在球面上缠出一条螺旋线；再投影回正视图后，就会得到你图里那种绕球面的轨迹。",
+    formula: [
+      "ρ = 4",
+      "θ(t) = t · 180°",
+      "φ(t) = t · 360° · 20",
+      "x(t) = 50 + R sinθ cosφ",
+      "y(t) = 50 + R cosθ",
+    ].join("\n"),
+    rotate: false,
+    particleCount: 92,
+    trailSpan: 0.22,
+    durationMs: 8200,
+    rotationDurationMs: 42000,
+    pulseDurationMs: 6200,
+    strokeWidth: 4.2,
+    point(progress, detailScale) {
+      const theta = progress * Math.PI;
+      const phi = progress * Math.PI * 40;
+      const radius = 31 + detailScale * 2.8;
+      return {
+        x: 50 + Math.sin(theta) * Math.cos(phi) * radius,
+        y: 50 + Math.cos(theta) * radius,
+      };
+    },
+  },
+  {
+    name: "Braided Orbit",
+    tag: "Torus Knot (2,3)",
+    descriptionEn: "A torus-knot style radius twists around a double-angle orbit, so the trail looks like two strands of thought braiding around the same idea.",
+    descriptionZh: "把环面结式的半径起伏缠到双倍角轨道上后，尾迹会像两股思路绕着同一个问题来回编织。",
+    formula: [
+      "r(t) = 13 + (4.6 + 1.1s) cos(3t)",
+      "x(t) = 50 + cos(2t) · r(t) · 1.58",
+      "y(t) = 50 + sin(2t) · r(t) · 1.58",
+    ].join("\n"),
+    rotate: true,
+    particleCount: 88,
+    trailSpan: 0.26,
+    durationMs: 6200,
+    rotationDurationMs: 30000,
+    pulseDurationMs: 5000,
+    strokeWidth: 4.4,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const radius = 13 + (4.6 + detailScale * 1.1) * Math.cos(3 * t);
+      return {
+        x: 50 + Math.cos(2 * t) * radius * 1.58,
+        y: 50 + Math.sin(2 * t) * radius * 1.58,
+      };
+    },
+  },
+  {
+    name: "Wave Interference",
+    tag: "Standing Waves",
+    descriptionEn: "Several horizontal standing waves share the same envelope, so the ribbon keeps reorganizing itself like layered signals competing for clarity.",
+    descriptionZh: "几组横向驻波共用同一包络后，整条带状轨迹会不断重组，像多路信号彼此干涉、逐步争取清晰。",
+    formula: [
+      "x(t) = 50 + 36 sin t",
+      "y(t) = 50 + E(t)[9.3 sin(3t) + 6.6 sin(5t+φ) + 3.9 sin(7t-φ)]",
+      "E(t) = 0.58 + 0.42 cos²(t/2),   φ = 0.45 + 0.3s",
+    ].join("\n"),
+    rotate: false,
+    particleCount: 92,
+    trailSpan: 0.18,
+    durationMs: 7600,
+    rotationDurationMs: 36000,
+    pulseDurationMs: 5600,
+    strokeWidth: 4.1,
+    point(progress, detailScale) {
+      const t = progress * Math.PI * 2;
+      const phase = 0.45 + detailScale * 0.3;
+      const envelope = 0.58 + 0.42 * Math.cos(t / 2) ** 2;
+      const wave =
+        9.3 * Math.sin(3 * t) +
+        6.6 * Math.sin(5 * t + phase) +
+        3.9 * Math.sin(7 * t - phase);
+      return {
+        x: 50 + Math.sin(t) * 36,
+        y: 50 + envelope * wave * 1.55,
       };
     },
   },
@@ -374,7 +654,7 @@ const curves = [
     descriptionZh: "这组滚动圆参数会展开成 3 个大回环，而且整组圆环会像原版一样统一呼吸，像一朵紧凑的三瓣螺旋花。",
     formula: [
       "u(t) = ((R-r) cos t + d cos((R-r)t/r), (R-r) sin t - d sin((R-r)t/r))",
-      "m(t) = 2.2 + 0.45s",
+      "m(t) = 4.4 + 0.9s",
       "(x, y) = 50 + u(t) · m(t)",
       "R = 3, r = 1, d = 3",
     ].join("\n"),
@@ -392,7 +672,7 @@ const curves = [
       const d = 3 + detailScale * 0.25;
       const baseX = (R - r) * Math.cos(t) + d * Math.cos(((R - r) / r) * t);
       const baseY = (R - r) * Math.sin(t) - d * Math.sin(((R - r) / r) * t);
-      const scale = 2.2 + detailScale * 0.45;
+      const scale = 4.4 + detailScale * 0.9;
       return {
         x: 50 + baseX * scale,
         y: 50 + baseY * scale,
@@ -470,7 +750,7 @@ const curves = [
     descriptionZh: "滚动圆路径会展开成六个花瓣，而且整组圆环会像原版一样以统一节奏一起呼吸缩放。",
     formula: [
       "u(t) = ((R-r) cos t + d cos((R-r)t/r), (R-r) sin t - d sin((R-r)t/r))",
-      "m(t) = 2.2 + 0.45s",
+      "m(t) = 3.3 + 0.675s",
       "(x, y) = 50 + u(t) · m(t)",
       "R = 6, r = 1, d = 3",
     ].join("\n"),
@@ -488,7 +768,7 @@ const curves = [
       const d = 3 + detailScale * 0.25;
       const baseX = (R - r) * Math.cos(t) + d * Math.cos(((R - r) / r) * t);
       const baseY = (R - r) * Math.sin(t) - d * Math.sin(((R - r) / r) * t);
-      const scale = 2.2 + detailScale * 0.45;
+      const scale = 3.3 + detailScale * 0.675;
       return {
         x: 50 + baseX * scale,
         y: 50 + baseY * scale,
@@ -503,15 +783,15 @@ const curves = [
     formula: [
       "u = 12t",
       "B(u) = e^{cos u} - 2 cos 4u - sin^5(u/12)",
-      "x(t) = 50 + sin u · B(u) · (4.6 + 0.45s)",
-      "y(t) = 50 + cos u · B(u) · (4.6 + 0.45s)",
+      "x(t) = 50 + sin u · B(u) · (15.2 + 1.5s)",
+      "y(t) = 50 + cos u · B(u) · (10.8 + 1.0s)",
     ].join("\n"),
     rotate: false,
     particleCount: 88,
     trailSpan: 0.32,
-    durationMs: 9000,
+    durationMs: 13500,
     rotationDurationMs: 50000,
-    pulseDurationMs: 7000,
+    pulseDurationMs: 9800,
     strokeWidth: 4.4,
     point(progress, detailScale) {
       const t = progress * Math.PI * 12;
@@ -519,68 +799,11 @@ const curves = [
         Math.exp(Math.cos(t)) -
         2 * Math.cos(4 * t) -
         Math.sin(t / 12) ** 5;
-      const scale = 4.6 + detailScale * 0.45;
+      const scaleX = 15.2 + detailScale * 1.5;
+      const scaleY = 10.8 + detailScale * 1.0;
       return {
-        x: 50 + Math.sin(t) * s * scale,
-        y: 50 + Math.cos(t) * s * scale,
-      };
-    },
-  },
-  {
-    name: "Cardioid Glow",
-    tag: "Cardioid",
-    descriptionEn: "Because r = a(1 - cos t) collapses to zero at one side and swells on the other, the curve reads like a soft pulsing heart wave.",
-    descriptionZh: "由于 r = a(1 - cos t) 会在一侧收成尖点、另一侧鼓起，所以这条曲线会像温和起伏的心形脉冲。",
-    formula: [
-      "a = 8.4 + 0.8s",
-      "r(t) = a(1 - cos t)",
-      "x(t) = 50 + cos t · r(t) · 2.15",
-      "y(t) = 50 + sin t · r(t) · 2.15",
-    ].join("\n"),
-    rotate: false,
-    particleCount: 72,
-    trailSpan: 0.36,
-    durationMs: 6200,
-    rotationDurationMs: 36000,
-    pulseDurationMs: 5200,
-    strokeWidth: 4.9,
-    point(progress, detailScale) {
-      const t = progress * Math.PI * 2;
-      const a = 8.4 + detailScale * 0.8;
-      const r = a * (1 - Math.cos(t));
-      return {
-        x: 50 + Math.cos(t) * r * 2.15,
-        y: 50 + Math.sin(t) * r * 2.15,
-      };
-    },
-  },
-  {
-    name: "Cardioid Heart",
-    tag: "r = a(1 + cosθ)",
-    descriptionEn: "Starting from r = a(1 + cos t) and rotating the coordinates turns the textbook cardioid into a more legible upright heart.",
-    descriptionZh: "从 r = a(1 + cos t) 出发，再把坐标整体旋转后，标准心形线就会变成更直观的竖向爱心。",
-    formula: [
-      "r(t) = a(1 + cos t)",
-      "a = 8.8 + 0.8s",
-      "x'(t) = -sin t · r(t)",
-      "y'(t) = -cos t · r(t)",
-    ].join("\n"),
-    rotate: false,
-    particleCount: 74,
-    trailSpan: 0.36,
-    durationMs: 6200,
-    rotationDurationMs: 36000,
-    pulseDurationMs: 5200,
-    strokeWidth: 4.9,
-    point(progress, detailScale) {
-      const t = progress * Math.PI * 2;
-      const a = 8.8 + detailScale * 0.8;
-      const r = a * (1 + Math.cos(t));
-      const baseX = Math.cos(t) * r;
-      const baseY = Math.sin(t) * r;
-      return {
-        x: 50 - baseY * 2.15,
-        y: 50 - baseX * 2.15,
+        x: 50 + Math.sin(t) * s * scaleX,
+        y: 50 + Math.cos(t) * s * scaleY,
       };
     },
   },
@@ -603,7 +826,7 @@ const curves = [
     strokeWidth: 3.9,
     heartWaveB: 6.4,
     controls: [
-      { key: "heartWaveB", labelEn: "b", labelZh: "b", min: 2, max: 12, step: 0.1 },
+      { key: "heartWaveB", label: "b", min: 2, max: 12, step: 0.1 },
     ],
     point(progress, detailScale, config) {
       const xLimit = Math.sqrt(3.3);
@@ -719,8 +942,15 @@ function createCard(config) {
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
   path.setAttribute("opacity", "0.1");
+  const trailPath = document.createElementNS(SVG_NS, "path");
+  trailPath.setAttribute("stroke", "currentColor");
+  trailPath.setAttribute("stroke-width", String(config.strokeWidth));
+  trailPath.setAttribute("stroke-linecap", "round");
+  trailPath.setAttribute("stroke-linejoin", "round");
+  trailPath.setAttribute("opacity", "0.84");
 
   group.appendChild(path);
+  group.appendChild(trailPath);
   svg.appendChild(group);
   frame.appendChild(svg);
 
@@ -736,6 +966,7 @@ function createCard(config) {
     config,
     group,
     path,
+    trailPath,
     particles,
     startTime: performance.now(),
     phaseOffset: Math.random(),
@@ -743,35 +974,27 @@ function createCard(config) {
 }
 
 function getDescription(config) {
-  return currentLanguage === "zh" ? config.descriptionZh : config.descriptionEn;
+  return config.descriptionZh;
 }
 
 function applyLanguage() {
-  const ui = UI_TEXT[currentLanguage];
-  document.documentElement.lang = currentLanguage === "zh" ? "zh-CN" : "en";
-  heroEyebrow.textContent = ui.heroEyebrow;
-  heroTitle.textContent = ui.heroTitle;
-  gallery.setAttribute("aria-label", ui.galleryLabel);
-  viewerControlsLabel.textContent = ui.controls;
-  viewerFormulaLabel.textContent = ui.formula;
-  viewerCodeLabel.textContent = ui.code;
-  viewerReset.textContent = ui.reset;
-  viewerCopy.textContent = ui.copy;
-  viewerClose.textContent = ui.close;
-  langEnButton.classList.toggle("is-active", currentLanguage === "en");
-  langZhButton.classList.toggle("is-active", currentLanguage === "zh");
+  document.documentElement.lang = "zh-CN";
+  heroEyebrow.textContent = UI_TEXT.heroEyebrow;
+  heroTitle.textContent = UI_TEXT.heroTitle;
+  gallery.setAttribute("aria-label", UI_TEXT.galleryLabel);
+  viewerControlsLabel.textContent = UI_TEXT.controls;
+  viewerFormulaLabel.textContent = UI_TEXT.formula;
+  viewerCodeLabel.textContent = UI_TEXT.code;
+  viewerReset.textContent = UI_TEXT.reset;
+  viewerCopy.textContent = UI_TEXT.copy;
+  viewerClose.textContent = UI_TEXT.close;
 
   instances.forEach((instance) => {
     const desc = instance.article.querySelector(".curve-desc");
     if (desc) {
       desc.textContent = getDescription(instance.config);
     }
-    instance.article.setAttribute(
-      "aria-label",
-      currentLanguage === "zh"
-        ? `${ui.ariaOpen}${instance.config.name}`
-        : `${ui.ariaOpen} ${instance.config.name}`
-    );
+    instance.article.setAttribute("aria-label", `${UI_TEXT.ariaOpen}${instance.config.name}`);
   });
 
   if (activeInstance) {
@@ -786,6 +1009,24 @@ function buildPath(config, detailScale, steps = 480) {
   }).join(" ");
 }
 
+function buildTrailPath(config, detailScale, progress, steps = 160) {
+  let previousProgress = -1;
+  const start = progress - config.trailSpan;
+
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const sampleProgress = start + (config.trailSpan * index) / steps;
+    const normalized = normalizeProgress(sampleProgress);
+    const point = config.point(normalized, detailScale, config);
+    const command = index === 0 || normalized < previousProgress ? "M" : "L";
+    previousProgress = normalized;
+    return `${command} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
+  }).join(" ");
+}
+
+function getStrokeScale(config) {
+  return config.strokeWidth / 4.6;
+}
+
 function getParticle(config, index, progress, detailScale) {
   const tailOffset = index / (config.particleCount - 1);
   const point = config.point(
@@ -794,11 +1035,12 @@ function getParticle(config, index, progress, detailScale) {
     config
   );
   const fade = Math.pow(1 - tailOffset, 0.56);
+  const strokeScale = getStrokeScale(config);
 
   return {
     x: point.x,
     y: point.y,
-    radius: 0.9 + fade * 2.7,
+    radius: (0.9 + fade * 2.7) * strokeScale,
     opacity: 0.04 + fade * 0.96,
   };
 }
@@ -827,6 +1069,13 @@ const instances = curves.map((config) => {
   gallery.appendChild(instance.article);
   return instance;
 });
+
+const viewerTrailPath = document.createElementNS(SVG_NS, "path");
+viewerTrailPath.setAttribute("stroke", "currentColor");
+viewerTrailPath.setAttribute("stroke-linecap", "round");
+viewerTrailPath.setAttribute("stroke-linejoin", "round");
+viewerTrailPath.setAttribute("opacity", "0.84");
+viewerGroup.appendChild(viewerTrailPath);
 
 const viewerParticles = Array.from({ length: 120 }, () => {
   const circle = document.createElementNS(SVG_NS, "circle");
@@ -858,6 +1107,12 @@ function createViewerConfig(config) {
   };
 }
 
+function syncViewerHeader(config) {
+  viewerTitle.textContent = config.name;
+  viewerTag.textContent = config.tag;
+  viewerDesc.textContent = getDescription(config);
+}
+
 function renderControls(config) {
   viewerControls.innerHTML = "";
 
@@ -868,7 +1123,7 @@ function renderControls(config) {
     wrap.className = "viewer-control";
     wrap.innerHTML = `
       <div class="viewer-control-head">
-        <span class="viewer-control-label">${currentLanguage === "zh" ? control.labelZh : control.labelEn}</span>
+        <span class="viewer-control-label">${control.label}</span>
         <span class="viewer-control-value" data-value-key="${control.key}">
           ${formatControlValue(control.key, config[control.key])}
         </span>
@@ -937,10 +1192,8 @@ function setActiveInstance(instance) {
   viewerModal.classList.remove("is-open");
   viewerModal.classList.add("is-entering");
   viewerModal.setAttribute("aria-hidden", "false");
-  viewerTitle.textContent = instance.config.name;
-  viewerTag.textContent = instance.config.tag;
-  viewerDesc.textContent = getDescription(instance.config);
   activeViewerConfig = createViewerConfig(instance.config);
+  syncViewerHeader(activeViewerConfig);
   syncViewerMeta(activeViewerConfig);
 
   instances.forEach((item) => {
@@ -978,6 +1231,7 @@ function clearActiveInstance() {
   viewerFormula.textContent = "";
   viewerCode.textContent = "";
   viewerPath.setAttribute("d", "");
+  viewerTrailPath.setAttribute("d", "");
   activeViewerConfig = null;
 }
 
@@ -1004,40 +1258,24 @@ viewerCopy.addEventListener("click", async () => {
   const textToCopy = [
     `${activeViewerConfig.name}`,
     "",
-    "Formula",
+    "公式",
     activeViewerConfig.formula,
     "",
-    "Code",
+    "代码",
     formatCurveCode(activeViewerConfig),
   ].join("\n");
 
   try {
     await navigator.clipboard.writeText(textToCopy);
-      viewerCopy.textContent = UI_TEXT[currentLanguage].copied;
-      window.setTimeout(() => {
-      viewerCopy.textContent = UI_TEXT[currentLanguage].copy;
+    viewerCopy.textContent = UI_TEXT.copied;
+    window.setTimeout(() => {
+      viewerCopy.textContent = UI_TEXT.copy;
     }, 1400);
   } catch (_error) {
-    viewerCopy.textContent = UI_TEXT[currentLanguage].copyFailed;
+    viewerCopy.textContent = UI_TEXT.copyFailed;
     window.setTimeout(() => {
-      viewerCopy.textContent = UI_TEXT[currentLanguage].copy;
+      viewerCopy.textContent = UI_TEXT.copy;
     }, 1400);
-  }
-});
-
-langEnButton.addEventListener("click", () => {
-  currentLanguage = "en";
-  applyLanguage();
-  if (activeViewerConfig) {
-    renderControls(activeViewerConfig);
-  }
-});
-
-langZhButton.addEventListener("click", () => {
-  currentLanguage = "zh";
-  applyLanguage();
-  if (activeViewerConfig) {
-    renderControls(activeViewerConfig);
   }
 });
 
@@ -1047,6 +1285,7 @@ viewerReset.addEventListener("click", () => {
   }
 
   activeViewerConfig = createViewerConfig(activeInstance.config);
+  syncViewerHeader(activeViewerConfig);
   syncViewerMeta(activeViewerConfig);
 });
 
@@ -1088,7 +1327,7 @@ document.addEventListener("keydown", (event) => {
 
 function renderInstance(instance, now) {
   const time = now - instance.startTime;
-  const { config, group, path, particles, phaseOffset } = instance;
+  const { config, group, path, trailPath, particles, phaseOffset } = instance;
   const progress =
     ((time + phaseOffset * config.durationMs) % config.durationMs) / config.durationMs;
   const detailScale = getDetailScale(time, config, phaseOffset);
@@ -1096,6 +1335,9 @@ function renderInstance(instance, now) {
 
   group.setAttribute("transform", `rotate(${rotation} 50 50)`);
   path.setAttribute("d", buildPath(config, detailScale));
+  path.setAttribute("stroke-width", String(config.strokeWidth));
+  trailPath.setAttribute("d", buildTrailPath(config, detailScale, progress));
+  trailPath.setAttribute("stroke-width", String(config.strokeWidth));
 
   particles.forEach((node, index) => {
     const particle = getParticle(config, index, progress, detailScale);
@@ -1121,6 +1363,9 @@ function renderViewer(now) {
 
   viewerGroup.setAttribute("transform", `rotate(${rotation} 50 50)`);
   viewerPath.setAttribute("d", buildPath(config, detailScale));
+  viewerPath.setAttribute("stroke-width", String(config.strokeWidth));
+  viewerTrailPath.setAttribute("d", buildTrailPath(config, detailScale, progress));
+  viewerTrailPath.setAttribute("stroke-width", String(config.strokeWidth));
 
   viewerParticles.forEach((node, index) => {
     if (index >= config.particleCount) {

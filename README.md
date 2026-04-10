@@ -7,7 +7,7 @@ A small gallery of mathematical curve based loading animations built with plain 
 It includes:
 
 - the original particle trail loader
-- a collection of curve variants such as rose curves, Lissajous curves, hypotrochoids, cardioids, Cassini ovals, and Fourier-style paths
+- a collection of curve variants such as rose curves, Lissajous curves, hypo/epi-trochoids, epicycloids, geometric polygon loaders, gear-like rings, planetary orbits, spherical spirals, thinking-path studies, astroids, superformula blooms, Cassini-like loops, and Fourier-style paths
 - click-to-open modal previews
 - per-curve formula notes and code snippets
 - copy support for formula and code

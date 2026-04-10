@@ -1,0 +1,12 @@
+{
+  "name": "math-curve-loaders",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mathematical curve loaders served as a Render web service.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
