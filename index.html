@@ -14,6 +14,27 @@
       </section>
 
       <section class="showcase">
+        <section class="combo-builder" aria-labelledby="combo-title">
+          <div class="combo-head">
+            <div>
+              <p id="combo-eyebrow" class="eyebrow">组合动画</p>
+              <h2 id="combo-title" class="combo-title">勾选并排序，生成连续动画序列</h2>
+              <p id="combo-desc" class="combo-desc">
+                从下方动画中最多选择 5 个，拖动排序后即可连续预览。
+              </p>
+            </div>
+            <div class="combo-actions">
+              <button id="combo-clear" class="combo-action" type="button">清空</button>
+              <button id="combo-preview" class="combo-action combo-action-primary" type="button" disabled>
+                预览组合
+              </button>
+            </div>
+          </div>
+          <div id="combo-empty" class="combo-empty">
+            还没有加入动画。先从下方卡片里勾选几个，最多 5 个。
+          </div>
+          <div id="combo-list" class="combo-list" aria-live="polite"></div>
+        </section>
         <section id="gallery" class="gallery" aria-label="数学曲线动画画廊"></section>
       </section>
     </main>
@@ -46,6 +67,16 @@
             <p id="viewer-tag" class="viewer-tag"></p>
             <h2 id="viewer-title" class="viewer-title"></h2>
             <p id="viewer-desc" class="viewer-desc"></p>
+            <div id="viewer-sequence-block" class="viewer-sequence-block" hidden>
+              <div class="viewer-section-head">
+                <p id="viewer-sequence-label" class="viewer-code-label">组合顺序</p>
+                <p id="viewer-sequence-note" class="viewer-sequence-note"></p>
+              </div>
+              <p id="viewer-sequence-help" class="viewer-sequence-help">
+                拖动下方条目可调整组合顺序。
+              </p>
+              <div id="viewer-sequence-list" class="viewer-sequence-list"></div>
+            </div>
             <div class="viewer-controls-block">
               <div class="viewer-section-head">
                 <p id="viewer-controls-label" class="viewer-code-label">配置项</p>
@@ -60,6 +91,7 @@
           <div class="viewer-code-head">
             <p id="viewer-code-label" class="viewer-code-label">代码</p>
             <div class="viewer-actions">
+              <button id="viewer-play-pause" class="viewer-close" type="button" hidden>暂停</button>
               <button id="viewer-copy" class="viewer-close" type="button">复制</button>
               <button id="viewer-close" class="viewer-close" type="button">关闭</button>
             </div>

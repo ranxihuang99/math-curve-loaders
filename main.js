@@ -1,5 +1,13 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
+const MAX_COMBO_ITEMS = 5;
 const gallery = document.querySelector("#gallery");
+const comboEyebrow = document.querySelector("#combo-eyebrow");
+const comboTitle = document.querySelector("#combo-title");
+const comboDesc = document.querySelector("#combo-desc");
+const comboEmpty = document.querySelector("#combo-empty");
+const comboList = document.querySelector("#combo-list");
+const comboPreview = document.querySelector("#combo-preview");
+const comboClear = document.querySelector("#combo-clear");
 const viewerModal = document.querySelector("#viewer-modal");
 const viewerBackdrop = document.querySelector("#viewer-backdrop");
 const viewer = document.querySelector("#viewer");
@@ -12,6 +20,7 @@ const viewerControls = document.querySelector("#viewer-controls");
 const viewerFormula = document.querySelector("#viewer-formula");
 const viewerCode = document.querySelector("#viewer-code code");
 const viewerCopy = document.querySelector("#viewer-copy");
+const viewerPlayPause = document.querySelector("#viewer-play-pause");
 const viewerClose = document.querySelector("#viewer-close");
 const viewerReset = document.querySelector("#viewer-reset");
 const heroEyebrow = document.querySelector("#hero-eyebrow");
@@ -19,10 +28,37 @@ const heroTitle = document.querySelector("#hero-title");
 const viewerControlsLabel = document.querySelector("#viewer-controls-label");
 const viewerFormulaLabel = document.querySelector("#viewer-formula-label");
 const viewerCodeLabel = document.querySelector("#viewer-code-label");
+const viewerSequenceBlock = document.querySelector("#viewer-sequence-block");
+const viewerSequenceLabel = document.querySelector("#viewer-sequence-label");
+const viewerSequenceNote = document.querySelector("#viewer-sequence-note");
+const viewerSequenceHelp = document.querySelector("#viewer-sequence-help");
+const viewerSequenceList = document.querySelector("#viewer-sequence-list");
 let openAnimationFrame = 0;
 const UI_TEXT = {
   heroEyebrow: "数学曲线运动",
   heroTitle: "基于数学曲线的加载动画集",
+  comboEyebrow: "组合动画",
+  comboTitle: "勾选并排序，生成连续动画序列",
+  comboDesc: "从下方动画中最多选择 5 个，拖动排序后即可连续预览。",
+  comboEmpty: "还没有加入动画。先从下方卡片里勾选几个，最多 5 个。",
+  comboPreview: "预览组合",
+  comboClear: "清空",
+  comboAdd: "加入组合",
+  comboAdded: "已加入",
+  comboRemove: "移除",
+  comboLimit: `最多 ${MAX_COMBO_ITEMS} 个`,
+  comboOrder: "顺序",
+  comboViewerTitle: "组合动画预览",
+  comboViewerTag: "连续动画序列",
+  comboSequence: "组合顺序",
+  comboPlaying: "当前播放",
+  comboEditing: "当前编辑",
+  comboTransition: "当前过渡",
+  comboDragHint: "拖动下方条目可调整组合顺序。",
+  comboPlay: "播放",
+  comboPause: "暂停",
+  comboPaused: "已暂停",
+  comboPausedPreview: "暂停预览",
   galleryLabel: "数学曲线动画画廊",
   controls: "配置项",
   formula: "公式",
@@ -37,8 +73,9 @@ const UI_TEXT = {
 
 const CONTROL_DEFS = [
   { key: "particleCount", label: "粒子数", min: 1, max: 140, step: 1 },
-  { key: "trailSpan", label: "尾迹长度", min: 0.12, max: 0.68, step: 0.01 },
+  { key: "trailSpan", label: "尾迹长度", min: 0.02, max: 0.68, step: 0.01 },
   { key: "durationMs", label: "循环时长", min: 2400, max: 12000, step: 100 },
+  { key: "animationRate", label: "动画速率", min: 0.2, max: 2, step: 0.05 },
   { key: "pulseDurationMs", label: "呼吸时长", min: 1800, max: 10000, step: 100 },
   { key: "rotationDurationMs", label: "旋转时长", min: 6000, max: 60000, step: 500 },
   { key: "strokeWidth", label: "轨迹粗细", min: 0.1, max: 3.6, step: 0.1 },
@@ -49,6 +86,43 @@ function getPolygonRadius(angle, sides, circumRadius) {
   const normalized = ((angle % sector) + sector) % sector;
   const localAngle = normalized - sector / 2;
   return (circumRadius * Math.cos(Math.PI / sides)) / Math.cos(localAngle);
+}
+
+function project3DPoint(x, y, z, options = {}) {
+  const {
+    yaw = 0,
+    pitch = 0,
+    roll = 0,
+    scaleX = 10,
+    scaleY = 10,
+    perspective = 0.14,
+  } = options;
+
+  let px = x;
+  let py = y;
+  let pz = z;
+
+  const xYaw = px * Math.cos(yaw) + pz * Math.sin(yaw);
+  const zYaw = -px * Math.sin(yaw) + pz * Math.cos(yaw);
+  px = xYaw;
+  pz = zYaw;
+
+  const yPitch = py * Math.cos(pitch) - pz * Math.sin(pitch);
+  const zPitch = py * Math.sin(pitch) + pz * Math.cos(pitch);
+  py = yPitch;
+  pz = zPitch;
+
+  const xRoll = px * Math.cos(roll) - py * Math.sin(roll);
+  const yRoll = px * Math.sin(roll) + py * Math.cos(roll);
+  px = xRoll;
+  py = yRoll;
+
+  const depthScale = Math.max(0.72, 1 + pz * perspective);
+
+  return {
+    x: 50 + px * scaleX * depthScale,
+    y: 50 + py * scaleY * depthScale,
+  };
 }
 
 const curves = [
@@ -321,37 +395,6 @@ const curves = [
       return {
         x: 50 + (scale * Math.cos(t)) / denom,
         y: 50 + (scale * Math.sin(t) * Math.cos(t)) / denom,
-      };
-    },
-  },
-  {
-    name: "Hypotrochoid Loop",
-    tag: "Inner Spirograph",
-    descriptionEn: "The rolling-circle terms create nested turns and offsets, so the path feels like a compact spirograph traced by a machine.",
-    descriptionZh: "滚动圆项会叠出嵌套回环和偏移卷曲，因此整条路径会像机械画出来的紧凑内旋轮线。",
-    formula: [
-      "x(t) = 50 + ((R-r) cos t + d cos((R-r)t/r)) · 3.05",
-      "y(t) = 50 + ((R-r) sin t - d sin((R-r)t/r)) · 3.05",
-      "R = 9, r = 3, d = 4.6 + 0.9s",
-    ].join("\n"),
-    rotate: false,
-    particleCount: 82,
-    trailSpan: 0.46,
-    durationMs: 7600,
-    rotationDurationMs: 42000,
-    pulseDurationMs: 6200,
-    strokeWidth: 4.6,
-    point(progress, detailScale) {
-      const t = progress * Math.PI * 2;
-      // Keep R/r rational so the hypotrochoid closes cleanly over one cycle.
-      const R = 9;
-      const r = 3;
-      const d = 4.6 + detailScale * 0.9;
-      const x = (R - r) * Math.cos(t) + d * Math.cos(((R - r) / r) * t);
-      const y = (R - r) * Math.sin(t) - d * Math.sin(((R - r) / r) * t);
-      return {
-        x: 50 + x * 3.05,
-        y: 50 + y * 3.05,
       };
     },
   },
@@ -907,20 +950,182 @@ const curves = [
       };
     },
   },
+  {
+    name: "Quad Weave Torus",
+    tag: "Torus Knot (4,3)",
+    descriptionEn: "A fourfold torus braid keeps the projected shape balanced on every side, while the depth term still lets the weave pass in front of and behind itself.",
+    descriptionZh: "四重对称的环面编结会让投影后的轮廓在四个方向上都更规整，同时深度项仍然会保留前后穿插的拓扑编织感。",
+    formula: [
+      "x(t) = (2.28 + (0.74 + 0.12s) cos 3t) cos 4t",
+      "y(t) = (2.28 + (0.74 + 0.12s) cos 3t) sin 4t",
+      "z(t) = (1.15 + 0.12s) sin 3t",
+      "(screenX, screenY) = Π_front(x, y, z)",
+    ].join("\n"),
+    rotate: true,
+    closed: true,
+    particleCount: 94,
+    trailSpan: 0.22,
+    durationMs: 8200,
+    motionLoops: 1,
+    rotationDurationMs: 26000,
+    pulseDurationMs: 6400,
+    strokeWidth: 4.2,
+    point(progress, detailScale, _config, motionPhase = 0) {
+      const t = progress * Math.PI * 2;
+      const ring = 2.28 + (0.74 + detailScale * 0.12) * Math.cos(3 * t);
+      const x = ring * Math.cos(4 * t);
+      const y = ring * Math.sin(4 * t);
+      const z =
+        Math.sin(3 * t) *
+        (1.15 + detailScale * 0.12) *
+        (0.92 + 0.08 * Math.sin(motionPhase));
+      return project3DPoint(x, y, z, {
+        yaw: 0.34 + Math.sin(motionPhase) * 0.62,
+        pitch: -0.22 + Math.cos(motionPhase) * 0.44,
+        roll: Math.sin(motionPhase * 2) * 0.18,
+        scaleX: 11.2,
+        scaleY: 11.2,
+        perspective: 0.24 + 0.04 * Math.cos(motionPhase),
+      });
+    },
+  },
+  {
+    name: "Celtic Lattice",
+    tag: "Torus Knot (4,5)",
+    descriptionEn: "Using a denser fourfold torus knot adds more crossings without breaking the square-like balance of the projected silhouette.",
+    descriptionZh: "把同样的四向对称结构换成更高频的环面结后，交叉次数会更多，但投影轮廓依然保持近似方形的规整感。",
+    formula: [
+      "x(t) = (2.12 + (0.58 + 0.10s) cos 5t) cos 4t",
+      "y(t) = (2.12 + (0.58 + 0.10s) cos 5t) sin 4t",
+      "z(t) = (1.08 + 0.12s) sin 5t",
+      "(screenX, screenY) = Π_front(x, y, z)",
+    ].join("\n"),
+    rotate: true,
+    closed: true,
+    particleCount: 98,
+    trailSpan: 0.2,
+    durationMs: 8600,
+    motionLoops: 1,
+    rotationDurationMs: 28000,
+    pulseDurationMs: 6800,
+    strokeWidth: 4.1,
+    point(progress, detailScale, _config, motionPhase = 0) {
+      const t = progress * Math.PI * 2;
+      const ring = 2.12 + (0.58 + detailScale * 0.1) * Math.cos(5 * t);
+      const x = ring * Math.cos(4 * t);
+      const y = ring * Math.sin(4 * t);
+      const z =
+        Math.sin(5 * t) *
+        (1.08 + detailScale * 0.12) *
+        (0.92 + 0.09 * Math.cos(motionPhase));
+      return project3DPoint(x, y, z, {
+        yaw: 0.28 + Math.sin(motionPhase + 0.28) * 0.58,
+        pitch: -0.18 + Math.cos(motionPhase) * 0.38,
+        roll: Math.sin(motionPhase * 2 - 0.2) * 0.16,
+        scaleX: 10.8,
+        scaleY: 10.8,
+        perspective: 0.25 + 0.035 * Math.sin(motionPhase),
+      });
+    },
+  },
+  {
+    name: "Crown Braid",
+    tag: "Torus Knot (4,7)",
+    descriptionEn: "A sevenfold minor cycle produces a richer crown-like braid, while the fourfold carrier keeps the overall outline symmetric and centered.",
+    descriptionZh: "七倍频的小回环会织出更华丽的冠状编结，而四向对称的主轨道会把整体轮廓稳稳收在中心。",
+    formula: [
+      "x(t) = (2.02 + (0.46 + 0.08s) cos 7t) cos 4t",
+      "y(t) = (2.02 + (0.46 + 0.08s) cos 7t) sin 4t",
+      "z(t) = (1.02 + 0.14s) sin 7t",
+      "(screenX, screenY) = Π_front(x, y, z)",
+    ].join("\n"),
+    rotate: true,
+    closed: true,
+    particleCount: 102,
+    trailSpan: 0.18,
+    durationMs: 9200,
+    motionLoops: 1,
+    rotationDurationMs: 30000,
+    pulseDurationMs: 7000,
+    strokeWidth: 4.0,
+    point(progress, detailScale, _config, motionPhase = 0) {
+      const t = progress * Math.PI * 2;
+      const ring = 2.02 + (0.46 + detailScale * 0.08) * Math.cos(7 * t);
+      const x = ring * Math.cos(4 * t);
+      const y = ring * Math.sin(4 * t);
+      const z =
+        Math.sin(7 * t) *
+        (1.02 + detailScale * 0.14) *
+        (0.9 + 0.1 * Math.sin(motionPhase));
+      return project3DPoint(x, y, z, {
+        yaw: 0.22 + Math.sin(motionPhase - 0.18) * 0.54,
+        pitch: -0.16 + Math.cos(motionPhase + 0.2) * 0.36,
+        roll: Math.sin(motionPhase * 2 + 0.14) * 0.18,
+        scaleX: 10.6,
+        scaleY: 10.6,
+        perspective: 0.26 + 0.03 * Math.cos(motionPhase),
+      });
+    },
+  },
+  {
+    name: "Interlocked Quad Lattice",
+    tag: "Toroidal Celtic Weave",
+    descriptionEn: "Layering multiple fourfold toroidal harmonics turns the orbit into a dense knot lattice, so the silhouette stays square-balanced while the interior looks braided and interlocked.",
+    descriptionZh: "把多层四向对称的环面谐波叠在一起后，轨迹会变成更密的花结格构成，所以外轮廓依然规整，但内部会明显更像复杂编织。",
+    formula: [
+      "r(t) = 2.34 + (0.72 + 0.10s) cos 4t + (0.34 + 0.06s) cos 8t",
+      "x(t) = r(t) cos 4t",
+      "y(t) = r(t) sin 4t",
+      "z(t) = (0.92 sin 8t + 0.38 sin 12t)(1 + 0.12s)",
+      "(screenX, screenY) = Π_front(x, y, z)",
+    ].join("\n"),
+    rotate: true,
+    closed: true,
+    particleCount: 104,
+    trailSpan: 0.2,
+    durationMs: 9400,
+    motionLoops: 1,
+    rotationDurationMs: 30000,
+    pulseDurationMs: 7000,
+    strokeWidth: 4.1,
+    point(progress, detailScale, _config, motionPhase = 0) {
+      const t = progress * Math.PI * 2;
+      const ring =
+        2.34 +
+        (0.72 + detailScale * 0.1) * Math.cos(4 * t) +
+        (0.34 + detailScale * 0.06) * Math.cos(8 * t);
+      const x = ring * Math.cos(4 * t);
+      const y = ring * Math.sin(4 * t);
+      const z =
+        (0.92 * Math.sin(8 * t) + 0.38 * Math.sin(12 * t)) *
+        (1 + detailScale * 0.12) *
+        (0.94 + 0.08 * Math.cos(motionPhase));
+      return project3DPoint(x, y, z, {
+        yaw: 0.26 + Math.sin(motionPhase) * 0.52,
+        pitch: -0.2 + Math.cos(motionPhase - 0.16) * 0.34,
+        roll: Math.sin(motionPhase * 2) * 0.16,
+        scaleX: 11.8,
+        scaleY: 11.8,
+        perspective: 0.27 + 0.03 * Math.sin(motionPhase),
+      });
+    },
+  },
 ];
 
 function normalizeProgress(progress) {
   return ((progress % 1) + 1) % 1;
 }
 
-function createCard(config) {
+function createCard(config, sourceIndex) {
   const article = document.createElement("article");
   article.className = "curve-card";
   article.tabIndex = 0;
   article.setAttribute("role", "button");
 
   article.innerHTML = `
-    <div class="curve-frame"></div>
+    <div class="curve-frame">
+      <button class="curve-select" type="button">${UI_TEXT.comboAdd}</button>
+    </div>
     <div class="curve-meta">
       <h2 class="curve-title">${config.name}</h2>
       <span class="curve-tag">${config.tag}</span>
@@ -929,6 +1134,7 @@ function createCard(config) {
   `;
 
   const frame = article.querySelector(".curve-frame");
+  const selectButton = article.querySelector(".curve-select");
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "curve-svg");
   svg.setAttribute("viewBox", "0 0 100 100");
@@ -968,6 +1174,8 @@ function createCard(config) {
     path,
     trailPath,
     particles,
+    selectButton,
+    sourceIndex,
     startTime: performance.now(),
     phaseOffset: Math.random(),
   };
@@ -981,13 +1189,22 @@ function applyLanguage() {
   document.documentElement.lang = "zh-CN";
   heroEyebrow.textContent = UI_TEXT.heroEyebrow;
   heroTitle.textContent = UI_TEXT.heroTitle;
+  comboEyebrow.textContent = UI_TEXT.comboEyebrow;
+  comboTitle.textContent = UI_TEXT.comboTitle;
+  comboDesc.textContent = UI_TEXT.comboDesc;
+  comboEmpty.textContent = UI_TEXT.comboEmpty;
+  comboPreview.textContent = UI_TEXT.comboPreview;
+  comboClear.textContent = UI_TEXT.comboClear;
   gallery.setAttribute("aria-label", UI_TEXT.galleryLabel);
   viewerControlsLabel.textContent = UI_TEXT.controls;
   viewerFormulaLabel.textContent = UI_TEXT.formula;
   viewerCodeLabel.textContent = UI_TEXT.code;
+  viewerSequenceLabel.textContent = UI_TEXT.comboSequence;
+  viewerSequenceHelp.textContent = UI_TEXT.comboDragHint;
   viewerReset.textContent = UI_TEXT.reset;
   viewerCopy.textContent = UI_TEXT.copy;
   viewerClose.textContent = UI_TEXT.close;
+  syncViewerActionState();
 
   instances.forEach((instance) => {
     const desc = instance.article.querySelector(".curve-desc");
@@ -997,30 +1214,344 @@ function applyLanguage() {
     instance.article.setAttribute("aria-label", `${UI_TEXT.ariaOpen}${instance.config.name}`);
   });
 
-  if (activeInstance) {
-    viewerDesc.textContent = getDescription(activeInstance.config);
+  renderCardSelectionState();
+  renderComboBuilder();
+  renderViewerSequenceList();
+
+  if (activeViewerConfig) {
+    syncViewerHeader(activeViewerConfig);
   }
 }
 
 function buildPath(config, detailScale, steps = 480) {
+  const motionPhase = 0;
+  return buildPathFromPoint(
+    (progress) => config.point(progress, detailScale, config, motionPhase),
+    steps
+  );
+}
+
+function buildTrailPath(config, detailScale, progress, steps = 160) {
+  const motionPhase = 0;
+  return buildTrailPathFromPoint(
+    (sampleProgress) => config.point(sampleProgress, detailScale, config, motionPhase),
+    progress,
+    config.trailSpan,
+    steps,
+    Boolean(config.closed)
+  );
+}
+
+function buildPathFromPoint(getPoint, steps = 480) {
   return Array.from({ length: steps + 1 }, (_, index) => {
-    const point = config.point(index / steps, detailScale, config);
+    const point = getPoint(index / steps);
     return `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
   }).join(" ");
 }
 
-function buildTrailPath(config, detailScale, progress, steps = 160) {
+function samplePathSource(getPoint, steps = 480, headProgress = 0) {
+  const points = Array.from({ length: steps + 1 }, (_, index) => getPoint(index / steps));
+  const lengths = [0];
+
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    lengths[index] = lengths[index - 1] + Math.hypot(current.x - previous.x, current.y - previous.y);
+  }
+
+  const totalLength = lengths[lengths.length - 1] || 1;
+  const pathD = points
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+    .join(" ");
+
+  function getPointAtArc(progress) {
+    const normalized = clamp(progress, 0, 1);
+    const target = normalized * totalLength;
+    let index = 1;
+
+    while (index < lengths.length && lengths[index] < target) {
+      index += 1;
+    }
+
+    if (index >= points.length) {
+      return points[points.length - 1];
+    }
+
+    const previousLength = lengths[index - 1];
+    const currentLength = lengths[index];
+    const segmentLength = Math.max(0.0001, currentLength - previousLength);
+    const segmentProgress = (target - previousLength) / segmentLength;
+    return {
+      x: lerp(points[index - 1].x, points[index].x, segmentProgress),
+      y: lerp(points[index - 1].y, points[index].y, segmentProgress),
+    };
+  }
+
+  const headIndex = clamp(Math.round(normalizeProgress(headProgress) * steps), 0, steps);
+  const headArcProgress = lengths[headIndex] / totalLength;
+
+  return {
+    pathD,
+    point: getPointAtArc,
+    headArcProgress,
+  };
+}
+
+function sampleTimeSource(getPoint, steps = 960) {
+  const points = Array.from({ length: steps + 1 }, (_, index) => getPoint(index / steps));
+  const pathD = points
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+    .join(" ");
+
+  function getPointAtTime(progress) {
+    const normalized = normalizeProgress(progress);
+    const scaled = normalized * steps;
+    const index = Math.floor(scaled);
+    const amount = scaled - index;
+    const current = points[index];
+    const next = points[(index + 1) % points.length];
+    return {
+      x: lerp(current.x, next.x, amount),
+      y: lerp(current.y, next.y, amount),
+    };
+  }
+
+  return {
+    pathD,
+    point: getPointAtTime,
+  };
+}
+
+function buildTrailPathFromPoint(getPoint, progress, trailSpan, steps = 160, closed = false) {
   let previousProgress = -1;
-  const start = progress - config.trailSpan;
+  const start = progress - trailSpan;
 
   return Array.from({ length: steps + 1 }, (_, index) => {
-    const sampleProgress = start + (config.trailSpan * index) / steps;
+    const sampleProgress = start + (trailSpan * index) / steps;
     const normalized = normalizeProgress(sampleProgress);
-    const point = config.point(normalized, detailScale, config);
-    const command = index === 0 || normalized < previousProgress ? "M" : "L";
+    const point = getPoint(normalized);
+    const command = index === 0 || (!closed && normalized < previousProgress) ? "M" : "L";
     previousProgress = normalized;
     return `${command} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
   }).join(" ");
+}
+
+function buildWindowPathFromPoint(getPoint, centerProgress, span, steps = 240, closed = true) {
+  let previousProgress = -1;
+  const halfSpan = span / 2;
+  const start = centerProgress - halfSpan;
+
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const sampleProgress = start + (span * index) / steps;
+    const normalized = normalizeProgress(sampleProgress);
+    const point = getPoint(normalized);
+    const command = index === 0 || (!closed && normalized < previousProgress) ? "M" : "L";
+    previousProgress = normalized;
+    return `${command} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
+  }).join(" ");
+}
+
+function scalePointAroundCenter(point, scale) {
+  return {
+    x: 50 + (point.x - 50) * scale,
+    y: 50 + (point.y - 50) * scale,
+  };
+}
+
+function rotatePointAround(point, center, degrees) {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+}
+
+function cubicBezierPoint(p0, p1, p2, p3, t) {
+  const oneMinusT = 1 - t;
+  return {
+    x:
+      oneMinusT ** 3 * p0.x +
+      3 * oneMinusT ** 2 * t * p1.x +
+      3 * oneMinusT * t ** 2 * p2.x +
+      t ** 3 * p3.x,
+    y:
+      oneMinusT ** 3 * p0.y +
+      3 * oneMinusT ** 2 * t * p1.y +
+      3 * oneMinusT * t ** 2 * p2.y +
+      t ** 3 * p3.y,
+  };
+}
+
+function normalizeVector(vector) {
+  const length = Math.hypot(vector.x, vector.y);
+  if (length < 0.0001) {
+    return { x: 1, y: 0 };
+  }
+  return {
+    x: vector.x / length,
+    y: vector.y / length,
+  };
+}
+
+function withBreathScale(getPoint, breathScale) {
+  return (sampleProgress) => scalePointAroundCenter(getPoint(sampleProgress), breathScale);
+}
+
+function withRotation(getPoint, rotation) {
+  return (sampleProgress) =>
+    rotatePointAround(getPoint(sampleProgress), { x: 50, y: 50 }, rotation);
+}
+
+function withTransform(getPoint, transform) {
+  const { anchor, rotation = 0, translateX = 0, translateY = 0 } = transform;
+  return (sampleProgress) => {
+    const point = rotatePointAround(getPoint(sampleProgress), anchor, rotation);
+    return {
+      x: point.x + translateX,
+      y: point.y + translateY,
+    };
+  };
+}
+
+function getShortestAngleDelta(from, to) {
+  return ((((to - from) % 360) + 540) % 360) - 180;
+}
+
+function getPointAngle(getPoint, progress, step = 1 / 240) {
+  const previous = getPoint(normalizeProgress(progress - step));
+  const next = getPoint(normalizeProgress(progress + step));
+  return (Math.atan2(next.y - previous.y, next.x - previous.x) * 180) / Math.PI;
+}
+
+function estimateBezierLength(p0, p1, p2, p3, samples = 18) {
+  let length = 0;
+  let previous = p0;
+
+  for (let index = 1; index <= samples; index += 1) {
+    const point = cubicBezierPoint(p0, p1, p2, p3, index / samples);
+    length += Math.hypot(point.x - previous.x, point.y - previous.y);
+    previous = point;
+  }
+
+  return length;
+}
+
+function scoreBridgeCandidate(p0, p1, p2, p3) {
+  const center = { x: 50, y: 50 };
+  let minRadius = Number.POSITIVE_INFINITY;
+  let radiusSum = 0;
+
+  for (let index = 0; index <= 24; index += 1) {
+    const point = cubicBezierPoint(p0, p1, p2, p3, index / 24);
+    const radius = Math.hypot(point.x - center.x, point.y - center.y);
+    minRadius = Math.min(minRadius, radius);
+    radiusSum += radius;
+  }
+
+  const averageRadius = radiusSum / 25;
+  const length = estimateBezierLength(p0, p1, p2, p3);
+  return minRadius * 7 + averageRadius * 1.6 - length * 0.12;
+}
+
+function createBridgePointSource(fromSource, fromProgress, toSource, toProgress) {
+  const tangentStep = 1 / 240;
+  const center = { x: 50, y: 50 };
+  const start = fromSource(fromProgress);
+  const end = toSource(toProgress);
+  const startPrev = fromSource(normalizeProgress(fromProgress - tangentStep));
+  const startNext = fromSource(normalizeProgress(fromProgress + tangentStep));
+  const endPrev = toSource(normalizeProgress(toProgress - tangentStep));
+  const endNext = toSource(normalizeProgress(toProgress + tangentStep));
+  const startDirection = normalizeVector({
+    x: startNext.x - startPrev.x,
+    y: startNext.y - startPrev.y,
+  });
+  const endDirection = normalizeVector({
+    x: endNext.x - endPrev.x,
+    y: endNext.y - endPrev.y,
+  });
+  const distance = Math.hypot(end.x - start.x, end.y - start.y);
+  const tangentLength = clamp(distance * 0.22, 5, 18);
+  const bridgeLift = clamp(distance * 0.45, 10, 30);
+  const midpoint = {
+    x: (start.x + end.x) / 2,
+    y: (start.y + end.y) / 2,
+  };
+  const radialDirection = normalizeVector({
+    x: midpoint.x - center.x,
+    y: midpoint.y - center.y,
+  });
+  const segmentDirection = normalizeVector({
+    x: end.x - start.x,
+    y: end.y - start.y,
+  });
+  let normalDirection = normalizeVector({
+    x: -segmentDirection.y,
+    y: segmentDirection.x,
+  });
+  if (
+    normalDirection.x * (midpoint.x - center.x) +
+      normalDirection.y * (midpoint.y - center.y) <
+    0
+  ) {
+    normalDirection = {
+      x: -normalDirection.x,
+      y: -normalDirection.y,
+    };
+  }
+
+  const bendCandidates = [
+    radialDirection,
+    normalDirection,
+    normalizeVector({
+      x: radialDirection.x * 0.65 + normalDirection.x * 0.35,
+      y: radialDirection.y * 0.65 + normalDirection.y * 0.35,
+    }),
+    normalizeVector({
+      x: radialDirection.x * 0.35 + normalDirection.x * 0.65,
+      y: radialDirection.y * 0.35 + normalDirection.y * 0.65,
+    }),
+  ];
+
+  let bestControl1 = {
+    x: start.x + startDirection.x * tangentLength,
+    y: start.y + startDirection.y * tangentLength,
+  };
+  let bestControl2 = {
+    x: end.x - endDirection.x * tangentLength,
+    y: end.y - endDirection.y * tangentLength,
+  };
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  bendCandidates.forEach((bendDirection) => {
+    const control1 = {
+      x: start.x + startDirection.x * tangentLength + bendDirection.x * bridgeLift,
+      y: start.y + startDirection.y * tangentLength + bendDirection.y * bridgeLift,
+    };
+    const control2 = {
+      x: end.x - endDirection.x * tangentLength + bendDirection.x * bridgeLift,
+      y: end.y - endDirection.y * tangentLength + bendDirection.y * bridgeLift,
+    };
+    const score = scoreBridgeCandidate(start, control1, control2, end);
+    if (score > bestScore) {
+      bestScore = score;
+      bestControl1 = control1;
+      bestControl2 = control2;
+    }
+  });
+
+  const sampledBridge = samplePathSource(
+    (progress) =>
+      cubicBezierPoint(start, bestControl1, bestControl2, end, clamp(progress, 0, 1)),
+    160,
+    0
+  );
+
+  return sampledBridge.point;
 }
 
 function getStrokeScale(config) {
@@ -1028,14 +1559,24 @@ function getStrokeScale(config) {
 }
 
 function getParticle(config, index, progress, detailScale) {
-  const tailOffset = index / (config.particleCount - 1);
-  const point = config.point(
-    normalizeProgress(progress - tailOffset * config.trailSpan),
-    detailScale,
-    config
+  const motionPhase = 0;
+  return getParticleFromSource(
+    {
+      particleCount: config.particleCount,
+      trailSpan: config.trailSpan,
+      strokeWidth: config.strokeWidth,
+      point: (sampleProgress) => config.point(sampleProgress, detailScale, config, motionPhase),
+    },
+    index,
+    progress
   );
+}
+
+function getParticleFromSource(source, index, progress) {
+  const tailOffset = source.particleCount <= 1 ? 0 : index / (source.particleCount - 1);
+  const point = source.point(normalizeProgress(progress - tailOffset * source.trailSpan));
   const fade = Math.pow(1 - tailOffset, 0.56);
-  const strokeScale = getStrokeScale(config);
+  const strokeScale = getStrokeScale(source);
 
   return {
     x: point.x,
@@ -1053,6 +1594,18 @@ function getDetailScale(time, config, phaseOffset) {
   return 0.52 + ((Math.sin(pulseAngle + 0.55) + 1) / 2) * 0.48;
 }
 
+function getBreathScale(detailScale) {
+  const normalized = clamp((detailScale - 0.52) / 0.48, 0, 1);
+  return lerp(0.94, 1.06, normalized);
+}
+
+function getMotionPhase(time, config, phaseOffset) {
+  const motionLoops = Math.max(1, Math.round(config.motionLoops ?? 1));
+  const motionProgress =
+    ((time + phaseOffset * config.durationMs) % config.durationMs) / config.durationMs;
+  return motionProgress * Math.PI * 2 * motionLoops;
+}
+
 function getRotation(time, config, phaseOffset) {
   if (!config.rotate) {
     return 0;
@@ -1064,8 +1617,8 @@ function getRotation(time, config, phaseOffset) {
   ) * 360;
 }
 
-const instances = curves.map((config) => {
-  const instance = createCard(config);
+const instances = curves.map((config, sourceIndex) => {
+  const instance = createCard(config, sourceIndex);
   gallery.appendChild(instance.article);
   return instance;
 });
@@ -1075,6 +1628,12 @@ viewerTrailPath.setAttribute("stroke", "currentColor");
 viewerTrailPath.setAttribute("stroke-linecap", "round");
 viewerTrailPath.setAttribute("stroke-linejoin", "round");
 viewerTrailPath.setAttribute("opacity", "0.84");
+const viewerBackgroundPath = document.createElementNS(SVG_NS, "path");
+viewerBackgroundPath.setAttribute("stroke", "currentColor");
+viewerBackgroundPath.setAttribute("stroke-linecap", "round");
+viewerBackgroundPath.setAttribute("stroke-linejoin", "round");
+viewerBackgroundPath.setAttribute("opacity", "0");
+viewerGroup.insertBefore(viewerBackgroundPath, viewerPath);
 viewerGroup.appendChild(viewerTrailPath);
 
 const viewerParticles = Array.from({ length: 120 }, () => {
@@ -1086,10 +1645,67 @@ const viewerParticles = Array.from({ length: 120 }, () => {
 
 let activeInstance = null;
 let activeViewerConfig = null;
+let activeViewMode = "single";
+let activeComboEditorIndex = 0;
+let activeComboPlaybackIndex = -1;
+let activeComboStartTime = 0;
+let activeComboPlaybackState = null;
+let activeComboPaused = false;
+let activeComboPausedAt = 0;
+let draggedComboSourceIndex = null;
+const comboSelection = [];
+let comboTrajectoryCache = null;
+
+function lerp(start, end, amount) {
+  return start + (end - start) * amount;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function smoothstep(value) {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function lerpAngle(start, end, amount) {
+  const delta = ((((end - start) % 360) + 540) % 360) - 180;
+  return start + delta * amount;
+}
+
+function lerpProgress(start, end, amount) {
+  let from = start;
+  let to = end;
+  if (to < from) {
+    to += 1;
+  }
+  return normalizeProgress(lerp(from, to, amount));
+}
+
+function invalidateComboTrajectoryCache() {
+  comboTrajectoryCache = null;
+}
+
+function getComboRepeatCount(config) {
+  return clamp(Math.round(config.comboRepeatCount ?? 1), 1, 5);
+}
+
+function getAnimationRate(config) {
+  return clamp(config.animationRate ?? 1, 0.2, 2);
+}
+
+function getEffectiveDurationMs(config) {
+  return config.durationMs / getAnimationRate(config);
+}
 
 function formatControlValue(key, value) {
   if (key.endsWith("Ms")) {
     return `${(value / 1000).toFixed(1)}s`;
+  }
+
+  if (key === "animationRate") {
+    return `${Number(value).toFixed(2)}x`;
   }
 
   if (key === "trailSpan" || key === "strokeWidth") {
@@ -1102,12 +1718,824 @@ function formatControlValue(key, value) {
 function createViewerConfig(config) {
   return {
     ...config,
+    animationRate: config.animationRate ?? 1,
     point: config.point,
     formula: config.formula,
   };
 }
 
+function isComboView() {
+  return activeViewMode === "combo";
+}
+
+function getComboSelectionIndex(sourceIndex) {
+  return comboSelection.findIndex((item) => item.sourceIndex === sourceIndex);
+}
+
+function createComboItem(sourceIndex) {
+  const instance = instances[sourceIndex];
+  const config = createViewerConfig(instance.config);
+  const extraControls = [...(config.controls ?? [])];
+  if (!extraControls.some((control) => control.key === "comboRepeatCount")) {
+    extraControls.push({
+      key: "comboRepeatCount",
+      label: "播放次数",
+      min: 1,
+      max: 5,
+      step: 1,
+    });
+  }
+
+  return {
+    sourceIndex,
+    phaseOffset: 0,
+    config: {
+      ...config,
+      comboRepeatCount: 1,
+      controls: extraControls,
+    },
+  };
+}
+
+function moveComboItem(fromIndex, toIndex) {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) {
+    return;
+  }
+
+  const [moved] = comboSelection.splice(fromIndex, 1);
+  comboSelection.splice(toIndex, 0, moved);
+
+  if (activeComboEditorIndex === fromIndex) {
+    activeComboEditorIndex = toIndex;
+  } else if (fromIndex < activeComboEditorIndex && toIndex >= activeComboEditorIndex) {
+    activeComboEditorIndex -= 1;
+  } else if (fromIndex > activeComboEditorIndex && toIndex <= activeComboEditorIndex) {
+    activeComboEditorIndex += 1;
+  }
+
+  invalidateComboTrajectoryCache();
+}
+
+function syncViewerActionState() {
+  const showComboControls = isComboView() && comboSelection.length > 0;
+  viewerPlayPause.hidden = !showComboControls;
+  if (!showComboControls) {
+    viewerPlayPause.textContent = UI_TEXT.comboPause;
+    viewerPlayPause.classList.remove("is-active");
+    return;
+  }
+
+  viewerPlayPause.textContent = activeComboPaused ? UI_TEXT.comboPlay : UI_TEXT.comboPause;
+  viewerPlayPause.classList.toggle("is-active", activeComboPaused);
+}
+
+function restartComboPlayback() {
+  const restartAt = activeComboPaused ? activeComboPausedAt : performance.now();
+  activeComboStartTime = restartAt;
+  activeComboPlaybackState = null;
+  activeComboPlaybackIndex = Math.min(activeComboEditorIndex, comboSelection.length - 1);
+}
+
+function setComboPaused(shouldPause) {
+  if (!isComboView() || comboSelection.length === 0 || shouldPause === activeComboPaused) {
+    syncViewerActionState();
+    return;
+  }
+
+  if (shouldPause) {
+    activeComboPausedAt = performance.now();
+    activeComboPaused = true;
+  } else {
+    activeComboStartTime += performance.now() - activeComboPausedAt;
+    activeComboPaused = false;
+    activeComboPausedAt = 0;
+  }
+
+  syncViewerActionState();
+  renderViewerSequenceList();
+}
+
+function refreshComboState(options = {}) {
+  const { restartPlayback = false } = options;
+
+  if (restartPlayback && isComboView() && comboSelection.length > 0) {
+    restartComboPlayback();
+  }
+
+  renderComboBuilder();
+  renderCardSelectionState();
+  syncComboView();
+}
+
+function renderComboBuilder() {
+  comboList.innerHTML = "";
+
+  comboEmpty.hidden = comboSelection.length > 0;
+  comboList.classList.toggle("is-active", comboSelection.length > 0);
+  comboPreview.disabled = comboSelection.length === 0;
+  comboClear.disabled = comboSelection.length === 0;
+
+  comboSelection.forEach((item, index) => {
+    const wrap = document.createElement("div");
+    wrap.className = "combo-item";
+    wrap.draggable = true;
+    wrap.dataset.sourceIndex = String(item.sourceIndex);
+    wrap.innerHTML = `
+      <div class="combo-drag" aria-hidden="true">::</div>
+      <div class="combo-item-main">
+        <p class="combo-item-order">${UI_TEXT.comboOrder} ${index + 1}</p>
+        <p class="combo-item-title">${item.config.name}</p>
+        <p class="combo-item-tag">${item.config.tag} · 播放 ${item.config.comboRepeatCount} 次</p>
+      </div>
+      <button class="combo-remove" type="button">${UI_TEXT.comboRemove}</button>
+    `;
+
+    wrap.addEventListener("dragstart", (event) => {
+      draggedComboSourceIndex = item.sourceIndex;
+      wrap.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(item.sourceIndex));
+    });
+
+    wrap.addEventListener("dragend", () => {
+      draggedComboSourceIndex = null;
+      comboList.querySelectorAll(".combo-item").forEach((node) => {
+        node.classList.remove("is-dragging");
+        node.classList.remove("is-drop-target");
+      });
+    });
+
+    wrap.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      if (draggedComboSourceIndex === null || draggedComboSourceIndex === item.sourceIndex) {
+        return;
+      }
+      event.dataTransfer.dropEffect = "move";
+      wrap.classList.add("is-drop-target");
+    });
+
+    wrap.addEventListener("dragleave", () => {
+      wrap.classList.remove("is-drop-target");
+    });
+
+    wrap.addEventListener("drop", (event) => {
+      event.preventDefault();
+      wrap.classList.remove("is-drop-target");
+
+      if (draggedComboSourceIndex === null || draggedComboSourceIndex === item.sourceIndex) {
+        return;
+      }
+
+      const fromIndex = getComboSelectionIndex(draggedComboSourceIndex);
+      const toIndex = getComboSelectionIndex(item.sourceIndex);
+      moveComboItem(fromIndex, toIndex);
+      refreshComboState({ restartPlayback: true });
+    });
+
+    wrap.querySelector(".combo-remove").addEventListener("click", () => {
+      toggleComboSelection(item.sourceIndex);
+    });
+
+    comboList.appendChild(wrap);
+  });
+}
+
+function renderCardSelectionState() {
+  const isFull = comboSelection.length >= MAX_COMBO_ITEMS;
+
+  instances.forEach((instance) => {
+    const selectedIndex = getComboSelectionIndex(instance.sourceIndex);
+    const isSelected = selectedIndex !== -1;
+    instance.article.classList.toggle("is-selected", isSelected);
+    instance.selectButton.classList.toggle("is-selected", isSelected);
+    instance.selectButton.textContent = isSelected
+      ? `${UI_TEXT.comboAdded} ${selectedIndex + 1}`
+      : UI_TEXT.comboAdd;
+    instance.selectButton.disabled = !isSelected && isFull;
+    instance.selectButton.title = !isSelected && isFull ? UI_TEXT.comboLimit : "";
+    instance.selectButton.setAttribute(
+      "aria-label",
+      `${isSelected ? UI_TEXT.comboRemove : UI_TEXT.comboAdd}：${instance.config.name}`
+    );
+  });
+}
+
+function toggleComboSelection(sourceIndex) {
+  const existingIndex = getComboSelectionIndex(sourceIndex);
+
+  if (existingIndex !== -1) {
+    comboSelection.splice(existingIndex, 1);
+    if (activeComboEditorIndex >= comboSelection.length) {
+      activeComboEditorIndex = Math.max(0, comboSelection.length - 1);
+    }
+  } else {
+    if (comboSelection.length >= MAX_COMBO_ITEMS) {
+      return;
+    }
+    comboSelection.push(createComboItem(sourceIndex));
+    activeComboEditorIndex = comboSelection.length - 1;
+  }
+
+  invalidateComboTrajectoryCache();
+  refreshComboState({ restartPlayback: true });
+}
+
+function clearComboSelection() {
+  comboSelection.splice(0, comboSelection.length);
+  activeComboEditorIndex = 0;
+  activeComboPaused = false;
+  activeComboPausedAt = 0;
+  invalidateComboTrajectoryCache();
+  renderComboBuilder();
+  renderCardSelectionState();
+
+  if (isComboView()) {
+    clearActiveInstance();
+  }
+}
+
+function getComboBlendDuration(config) {
+  return clamp(getEffectiveDurationMs(config) * 0.48, 900, 3400);
+}
+
+function createCurveRuntime(config, localTime, phaseOffset) {
+  const effectiveTime = localTime * getAnimationRate(config);
+  const progress = ((effectiveTime % config.durationMs) + config.durationMs) % config.durationMs / config.durationMs;
+  const detailScale = getDetailScale(effectiveTime, config, phaseOffset);
+  const rotation = getRotation(effectiveTime, config, phaseOffset);
+  const breathScale = getBreathScale(detailScale);
+  const motionPhase = getMotionPhase(effectiveTime, config, phaseOffset);
+
+  return {
+    config,
+    progress,
+    detailScale,
+    breathScale,
+    motionPhase,
+    rotation,
+    point(sampleProgress) {
+      return config.point(sampleProgress, detailScale, config, motionPhase);
+    },
+  };
+}
+
+function createRuntimeDisplaySource(runtime, progressOffset = 0) {
+  return withRotation(
+    withBreathScale(
+      (sampleProgress) =>
+        runtime.point(normalizeProgress(sampleProgress + progressOffset)),
+      runtime.breathScale
+    ),
+    runtime.rotation
+  );
+}
+
+function getSegmentHeadState(segment, localTime) {
+  const runtime = createCurveRuntime(segment.config, localTime, segment.phaseOffset);
+  const source = createRuntimeDisplaySource(runtime, segment.startOffset ?? 0);
+  return {
+    segment,
+    runtime,
+    source,
+    headProgress: runtime.progress,
+    point: source(runtime.progress),
+    angle: getPointAngle(source, runtime.progress),
+  };
+}
+
+function getHeadAlignmentScore(outgoingState, incomingSegment, offset) {
+  const incomingRuntime = createCurveRuntime(
+    incomingSegment.config,
+    0,
+    incomingSegment.phaseOffset
+  );
+  const incomingSource = createRuntimeDisplaySource(incomingRuntime, offset);
+  const incomingPoint = incomingSource(incomingRuntime.progress);
+  const incomingAngle = getPointAngle(incomingSource, incomingRuntime.progress);
+  const leadOffset = 0.04;
+  const outgoingLead = outgoingState.source(
+    normalizeProgress(outgoingState.headProgress + leadOffset)
+  );
+  const incomingLead = incomingSource(normalizeProgress(incomingRuntime.progress + leadOffset));
+  const deltaX = outgoingState.point.x - incomingPoint.x;
+  const deltaY = outgoingState.point.y - incomingPoint.y;
+  const leadDeltaX = outgoingLead.x - incomingLead.x;
+  const leadDeltaY = outgoingLead.y - incomingLead.y;
+  const angleDelta = getShortestAngleDelta(outgoingState.angle, incomingAngle);
+  return (
+    (deltaX * deltaX + deltaY * deltaY) * 16 +
+    (leadDeltaX * leadDeltaX + leadDeltaY * leadDeltaY) * 10 +
+    angleDelta * angleDelta * 0.24
+  );
+}
+
+function getRuntimeAlignmentOffset(outgoingState, incomingSegment) {
+  if (outgoingState.segment.config.name === incomingSegment.config.name) {
+    return outgoingState.segment.startOffset ?? 0;
+  }
+
+  const candidates = 96;
+  let bestOffset = 0;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (let index = 0; index < candidates; index += 1) {
+    const offset = index / candidates;
+    const score = getHeadAlignmentScore(outgoingState, incomingSegment, offset);
+    if (score < bestScore) {
+      bestScore = score;
+      bestOffset = offset;
+    }
+  }
+  return bestOffset;
+}
+
+function createComboSegments() {
+  return comboSelection.map((item, comboIndex) => {
+    const repeatCount = getComboRepeatCount(item.config);
+    const baseDuration = getEffectiveDurationMs(item.config);
+    return {
+      comboIndex,
+      item,
+      config: item.config,
+      phaseOffset: item.phaseOffset,
+      repeatCount,
+      baseDuration,
+      durationMs: baseDuration * repeatCount,
+      blendDuration: comboSelection.length > 1 ? getComboBlendDuration(item.config) : 0,
+      startOffset: 0,
+    };
+  });
+}
+
+function getComboSegmentLabel(segment, localTime = 0) {
+  if (!segment) {
+    return "";
+  }
+
+  if (segment.repeatCount > 1) {
+    const lap = clamp(
+      Math.floor(localTime / Math.max(1, segment.baseDuration)),
+      0,
+      segment.repeatCount - 1
+    );
+    return `${segment.config.name} ${lap + 1}/${segment.repeatCount}`;
+  }
+
+  return segment.config.name;
+}
+
+function getSegmentEndLocalTime(segment) {
+  return Math.max(0, segment.durationMs - 0.001);
+}
+
+function createComboPhases(segments) {
+  const phases = [];
+  let cursor = 0;
+
+  segments.forEach((segment, index) => {
+    phases.push({
+      type: "play",
+      startTime: cursor,
+      segment,
+      durationMs: segment.durationMs,
+    });
+    cursor += segment.durationMs;
+  });
+
+  return {
+    phases,
+    totalDuration: cursor,
+  };
+}
+
+function getComboPhaseState(cache, elapsed) {
+  let phaseElapsed =
+    ((elapsed % cache.totalDuration) + cache.totalDuration) % cache.totalDuration;
+
+  for (const phase of cache.phases) {
+    if (phaseElapsed >= phase.durationMs) {
+      phaseElapsed -= phase.durationMs;
+      continue;
+    }
+
+    if (phase.type === "play") {
+      const runtime = createCurveRuntime(
+        phase.segment.config,
+        phaseElapsed,
+        phase.segment.phaseOffset
+      );
+      const source = createRuntimeDisplaySource(runtime, phase.segment.startOffset);
+      return {
+        type: "play",
+        segment: phase.segment,
+        runtime,
+        source,
+        pathD: buildPathFromPoint(source),
+        trailD: buildTrailPathFromPoint(
+          source,
+          runtime.progress,
+          phase.segment.config.trailSpan,
+          160,
+          Boolean(phase.segment.config.closed)
+        ),
+        dominantIndex: phase.segment.comboIndex,
+        fromIndex: phase.segment.comboIndex,
+        toIndex: phase.segment.comboIndex,
+        transitionLabel: getComboSegmentLabel(phase.segment, phaseElapsed),
+        particleCount: phase.segment.config.particleCount,
+        strokeWidth: phase.segment.config.strokeWidth,
+        trailSpan: phase.segment.config.trailSpan,
+        backgroundPathD: "",
+        backgroundOpacity: 0,
+        pathOpacity: 0.1,
+        trailOpacity: 0.84,
+        particleSets: [
+          {
+            source,
+            progress: runtime.progress,
+            count: phase.segment.config.particleCount,
+            opacityScale: 1,
+            radiusScale: 1,
+            trailSpan: phase.segment.config.trailSpan,
+            strokeWidth: phase.segment.config.strokeWidth,
+          },
+        ],
+      };
+    }
+
+    const blend = phase.durationMs === 0 ? 1 : phaseElapsed / phase.durationMs;
+    const outgoingRuntime = createCurveRuntime(
+      phase.fromSegment.config,
+      getSegmentEndLocalTime(phase.fromSegment),
+      phase.fromSegment.phaseOffset
+    );
+    const outgoingSource = createRuntimeDisplaySource(
+      outgoingRuntime,
+      phase.fromSegment.startOffset
+    );
+    const incomingIntroTime =
+      blend * Math.min(phase.toSegment.baseDuration * 0.58, phase.durationMs * 1.15);
+    const incomingRuntime = createCurveRuntime(
+      phase.toSegment.config,
+      incomingIntroTime,
+      phase.toSegment.phaseOffset
+    );
+    const incomingSource = createRuntimeDisplaySource(
+      incomingRuntime,
+      phase.toSegment.startOffset
+    );
+    const outgoingWindowSpan = clamp(
+      lerp(
+        Math.max(phase.fromSegment.config.trailSpan * 3.2, 0.18),
+        Math.max(phase.fromSegment.config.trailSpan * 1.6, 0.1),
+        blend
+      ),
+      0.12,
+      0.42
+    );
+    const incomingWindowSpan = clamp(
+      lerp(
+        Math.max(phase.toSegment.config.trailSpan * 1.35, 0.1),
+        Math.max(phase.toSegment.config.trailSpan * 4.6, 0.34),
+        blend
+      ),
+      0.12,
+      0.58
+    );
+
+    return {
+      type: "handoff",
+      fromSegment: phase.fromSegment,
+      toSegment: phase.toSegment,
+      blend,
+      dominantIndex: blend < 0.58 ? phase.fromSegment.comboIndex : phase.toSegment.comboIndex,
+      fromIndex: phase.fromSegment.comboIndex,
+      toIndex: phase.toSegment.comboIndex,
+      transitionLabel: `${getComboSegmentLabel(phase.fromSegment, phase.fromSegment.durationMs)} → ${getComboSegmentLabel(phase.toSegment, 0)}`,
+      particleCount: Math.round(
+        lerp(phase.fromSegment.config.particleCount, phase.toSegment.config.particleCount, blend)
+      ),
+      strokeWidth: lerp(
+        phase.fromSegment.config.strokeWidth,
+        phase.toSegment.config.strokeWidth,
+        blend
+      ),
+      trailSpan: lerp(
+        phase.fromSegment.config.trailSpan,
+        phase.toSegment.config.trailSpan,
+        blend
+      ),
+      pathD: buildWindowPathFromPoint(
+        incomingSource,
+        incomingRuntime.progress,
+        incomingWindowSpan,
+        220,
+        Boolean(phase.toSegment.config.closed)
+      ),
+      trailD: buildTrailPathFromPoint(
+        incomingSource,
+        incomingRuntime.progress,
+        phase.toSegment.config.trailSpan,
+        160,
+        Boolean(phase.toSegment.config.closed)
+      ),
+      backgroundPathD: buildWindowPathFromPoint(
+        outgoingSource,
+        outgoingRuntime.progress,
+        outgoingWindowSpan,
+        220,
+        Boolean(phase.fromSegment.config.closed)
+      ),
+      backgroundOpacity: lerp(0.14, 0.02, blend),
+      pathOpacity: lerp(0.03, 0.1, blend),
+      trailOpacity: lerp(0.18, 0.84, blend),
+      particleSets: [
+        {
+          source: outgoingSource,
+          progress: outgoingRuntime.progress,
+          count: phase.fromSegment.config.particleCount,
+          opacityScale: 1 - blend,
+          radiusScale: lerp(1, 0.86, blend),
+          trailSpan: phase.fromSegment.config.trailSpan,
+          strokeWidth: phase.fromSegment.config.strokeWidth,
+        },
+        {
+          source: incomingSource,
+          progress: incomingRuntime.progress,
+          count: phase.toSegment.config.particleCount,
+          opacityScale: blend,
+          radiusScale: lerp(0.82, 1, blend),
+          trailSpan: phase.toSegment.config.trailSpan,
+          strokeWidth: phase.toSegment.config.strokeWidth,
+        },
+      ],
+    };
+  }
+
+  const fallbackSegment = cache.segments[0];
+  const fallbackRuntime = createCurveRuntime(
+    fallbackSegment.config,
+    0,
+    fallbackSegment.phaseOffset
+  );
+  const fallbackSource = createRuntimeDisplaySource(fallbackRuntime, fallbackSegment.startOffset);
+  return {
+    type: "play",
+    segment: fallbackSegment,
+    runtime: fallbackRuntime,
+    source: fallbackSource,
+    pathD: buildPathFromPoint(fallbackSource),
+    trailD: buildTrailPathFromPoint(
+      fallbackSource,
+      fallbackRuntime.progress,
+      fallbackSegment.config.trailSpan,
+      160,
+      Boolean(fallbackSegment.config.closed)
+    ),
+    dominantIndex: fallbackSegment.comboIndex,
+    fromIndex: fallbackSegment.comboIndex,
+    toIndex: fallbackSegment.comboIndex,
+    transitionLabel: getComboSegmentLabel(fallbackSegment, 0),
+    particleCount: fallbackSegment.config.particleCount,
+    strokeWidth: fallbackSegment.config.strokeWidth,
+    trailSpan: fallbackSegment.config.trailSpan,
+    backgroundPathD: "",
+    backgroundOpacity: 0,
+    pathOpacity: 0.1,
+    trailOpacity: 0.84,
+    particleSets: [
+      {
+        source: fallbackSource,
+        progress: fallbackRuntime.progress,
+        count: fallbackSegment.config.particleCount,
+        opacityScale: 1,
+        radiusScale: 1,
+        trailSpan: fallbackSegment.config.trailSpan,
+        strokeWidth: fallbackSegment.config.strokeWidth,
+      },
+    ],
+  };
+}
+
+function buildComboTrajectoryCache() {
+  if (comboTrajectoryCache) {
+    return comboTrajectoryCache;
+  }
+
+  const segments = createComboSegments();
+  if (segments.length === 0) {
+    return null;
+  }
+
+  segments[0].startOffset = 0;
+
+  for (let index = 1; index < segments.length; index += 1) {
+    const previous = segments[index - 1];
+    const outgoingState = getSegmentHeadState(previous, getSegmentEndLocalTime(previous));
+    segments[index].startOffset = getRuntimeAlignmentOffset(outgoingState, segments[index]);
+  }
+
+  const cache = createComboPhases(segments);
+  cache.segments = segments;
+  comboTrajectoryCache = cache;
+  return cache;
+}
+
+function getComboPlaybackState(now) {
+  const cache = buildComboTrajectoryCache();
+  if (!cache || cache.totalDuration <= 0) {
+    return null;
+  }
+  const elapsed =
+    ((now - activeComboStartTime) % cache.totalDuration + cache.totalDuration) %
+    cache.totalDuration;
+  const phaseState = getComboPhaseState(cache, elapsed);
+
+  return {
+    type: phaseState.type,
+    dominantIndex: phaseState.dominantIndex,
+    blend: phaseState.blend ?? 0,
+    source: phaseState.source,
+    pathD: phaseState.pathD,
+    backgroundPathD: phaseState.backgroundPathD,
+    backgroundOpacity: phaseState.backgroundOpacity,
+    pathOpacity: phaseState.pathOpacity,
+    trailD: phaseState.trailD,
+    trailOpacity: phaseState.trailOpacity,
+    particleSets: phaseState.particleSets,
+    particleCount: phaseState.particleCount,
+    trailSpan: phaseState.trailSpan,
+    strokeWidth: phaseState.strokeWidth,
+    closed: phaseState.type === "play"
+      ? Boolean(phaseState.segment.config.closed)
+      : Boolean(phaseState.toSegment.config.closed),
+    breathScale: 1,
+    rotation: 0,
+    progress:
+      phaseState.type === "play"
+        ? phaseState.runtime.progress
+        : phaseState.particleSets[1].progress,
+    transitionLabel: phaseState.transitionLabel,
+    fromIndex: phaseState.fromIndex,
+    toIndex: phaseState.toIndex,
+  };
+}
+
+function formatComboFormula() {
+  const order = comboSelection
+    .map((item) => `${item.config.name} ×${item.config.comboRepeatCount}`)
+    .join(" → ");
+  return [
+    `组合顺序 = ${order}`,
+    "每段动画都会完整播放",
+    "一段结束后直接切到下一段，不做中间过渡",
+    "路径、亮尾和粒子都会同步硬切",
+    "state(t) = segment_i",
+    "state(t + Δ) = segment_{i+1}",
+  ].join("\n");
+}
+
+function formatComboCode() {
+  const order = comboSelection
+    .map(
+      (item) =>
+        `{ name: "${item.config.name}", repeat: ${item.config.comboRepeatCount}, rate: ${item.config.animationRate} }`
+    )
+    .join(", ");
+  return [
+    `const combo = [${order}];`,
+    ``,
+    `const phases = buildComboPhases(combo);`,
+    ``,
+    `function renderSegment(segment) {`,
+    `  drawPath(segment.path);`,
+    `  drawTrail(segment.trail);`,
+    `  drawParticles(segment.particles);`,
+    `}`,
+  ].join("\n");
+}
+
+function syncComboView() {
+  if (!isComboView()) {
+    syncViewerActionState();
+    return;
+  }
+
+  if (comboSelection.length === 0) {
+    clearActiveInstance();
+    return;
+  }
+
+  activeComboEditorIndex = Math.min(activeComboEditorIndex, comboSelection.length - 1);
+  activeViewerConfig = comboSelection[activeComboEditorIndex].config;
+  syncViewerHeader(activeViewerConfig);
+  syncViewerMeta(activeViewerConfig);
+  renderViewerSequenceList();
+  syncViewerActionState();
+}
+
+function renderViewerSequenceList() {
+  if (!isComboView()) {
+    viewerSequenceBlock.hidden = true;
+    viewerSequenceList.innerHTML = "";
+    viewerSequenceNote.textContent = "";
+    return;
+  }
+
+  viewerSequenceBlock.hidden = false;
+  viewerSequenceList.innerHTML = "";
+  viewerSequenceHelp.textContent = UI_TEXT.comboDragHint;
+
+  const editingItem = comboSelection[activeComboEditorIndex];
+  const playingIndex = activeComboPaused ? activeComboEditorIndex : activeComboPlaybackIndex;
+  const playingItem = comboSelection[playingIndex] ?? editingItem;
+  const transitionLabel = activeComboPaused
+    ? `${editingItem.config.name} · ${UI_TEXT.comboPausedPreview}`
+    : activeComboPlaybackState?.transitionLabel ?? playingItem.config.name;
+  const pausedText = activeComboPaused ? ` · ${UI_TEXT.comboPaused}` : "";
+  viewerSequenceNote.textContent =
+    `${UI_TEXT.comboTransition}：${transitionLabel} · ${UI_TEXT.comboEditing}：${editingItem.config.name}${pausedText}`;
+
+  comboSelection.forEach((item, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "viewer-sequence-button";
+    button.draggable = true;
+    button.dataset.sourceIndex = String(item.sourceIndex);
+    if (index === activeComboEditorIndex) {
+      button.classList.add("is-active");
+    }
+    if (index === playingIndex) {
+      button.classList.add("is-playing");
+    }
+    button.innerHTML = `
+      <span class="viewer-sequence-button-order">${UI_TEXT.comboOrder} ${index + 1}</span>
+      <span class="viewer-sequence-button-title">${item.config.name} · ×${item.config.comboRepeatCount}</span>
+    `;
+
+    button.addEventListener("dragstart", (event) => {
+      draggedComboSourceIndex = item.sourceIndex;
+      button.classList.add("is-drop-target");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(item.sourceIndex));
+    });
+
+    button.addEventListener("dragend", () => {
+      draggedComboSourceIndex = null;
+      viewerSequenceList.querySelectorAll(".viewer-sequence-button").forEach((node) => {
+        node.classList.remove("is-drop-target");
+      });
+    });
+
+    button.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      if (draggedComboSourceIndex === null || draggedComboSourceIndex === item.sourceIndex) {
+        return;
+      }
+      event.dataTransfer.dropEffect = "move";
+      button.classList.add("is-drop-target");
+    });
+
+    button.addEventListener("dragleave", () => {
+      button.classList.remove("is-drop-target");
+    });
+
+    button.addEventListener("drop", (event) => {
+      event.preventDefault();
+      button.classList.remove("is-drop-target");
+
+      if (draggedComboSourceIndex === null || draggedComboSourceIndex === item.sourceIndex) {
+        return;
+      }
+
+      const fromIndex = getComboSelectionIndex(draggedComboSourceIndex);
+      const toIndex = getComboSelectionIndex(item.sourceIndex);
+      moveComboItem(fromIndex, toIndex);
+      refreshComboState({ restartPlayback: true });
+    });
+
+    button.addEventListener("click", () => {
+      activeComboEditorIndex = index;
+      if (activeComboPaused) {
+        activeComboPlaybackIndex = index;
+      }
+      activeViewerConfig = comboSelection[index].config;
+      syncViewerHeader(activeViewerConfig);
+      syncViewerMeta(activeViewerConfig);
+      renderViewerSequenceList();
+    });
+    viewerSequenceList.appendChild(button);
+  });
+}
+
 function syncViewerHeader(config) {
+  if (isComboView()) {
+    viewerTitle.textContent = UI_TEXT.comboViewerTitle;
+    viewerTag.textContent = `${UI_TEXT.comboViewerTag} · ${comboSelection.length}/${MAX_COMBO_ITEMS}`;
+    viewerDesc.textContent = `${getDescription(config)} 当前编辑项：${config.name}。`;
+    return;
+  }
+
   viewerTitle.textContent = config.name;
   viewerTag.textContent = config.tag;
   viewerDesc.textContent = getDescription(config);
@@ -1142,10 +2570,16 @@ function renderControls(config) {
 }
 
 function syncViewerMeta(config) {
-  viewerFormula.textContent = config.formula;
-  viewerCode.textContent = formatCurveCode(config);
+  if (isComboView()) {
+    viewerFormula.textContent = formatComboFormula();
+    viewerCode.textContent = formatComboCode();
+  } else {
+    viewerFormula.textContent = config.formula;
+    viewerCode.textContent = formatCurveCode(config);
+  }
   viewerPath.setAttribute("stroke-width", String(config.strokeWidth));
   renderControls(config);
+  renderViewerSequenceList();
 }
 
 function formatCurveCode(config) {
@@ -1160,6 +2594,7 @@ function formatCurveCode(config) {
     `  particleCount: ${config.particleCount},`,
     `  trailSpan: ${config.trailSpan},`,
     `  durationMs: ${config.durationMs},`,
+    `  animationRate: ${config.animationRate},`,
     `  rotationDurationMs: ${config.rotationDurationMs},`,
     `  pulseDurationMs: ${config.pulseDurationMs},`,
     `  strokeWidth: ${config.strokeWidth},`,
@@ -1171,7 +2606,12 @@ function formatCurveCode(config) {
 }
 
 function setActiveInstance(instance) {
+  activeViewMode = "single";
   activeInstance = instance;
+  activeComboPlaybackState = null;
+  activeComboPlaybackIndex = -1;
+  activeComboPaused = false;
+  activeComboPausedAt = 0;
   document.body.classList.add("modal-open");
   if (openAnimationFrame) {
     cancelAnimationFrame(openAnimationFrame);
@@ -1195,6 +2635,7 @@ function setActiveInstance(instance) {
   activeViewerConfig = createViewerConfig(instance.config);
   syncViewerHeader(activeViewerConfig);
   syncViewerMeta(activeViewerConfig);
+  syncViewerActionState();
 
   instances.forEach((item) => {
     item.article.classList.toggle("is-active", item === instance);
@@ -1210,8 +2651,48 @@ function setActiveInstance(instance) {
   });
 }
 
+function setActiveComboView() {
+  if (comboSelection.length === 0) {
+    return;
+  }
+
+  activeViewMode = "combo";
+  activeInstance = null;
+  activeComboPlaybackState = null;
+  activeComboEditorIndex = Math.min(activeComboEditorIndex, comboSelection.length - 1);
+  activeComboPlaybackIndex = 0;
+  activeComboStartTime = performance.now();
+  activeComboPaused = false;
+  activeComboPausedAt = 0;
+  document.body.classList.add("modal-open");
+  viewer.style.setProperty("--viewer-translate-x", "0px");
+  viewer.style.setProperty("--viewer-translate-y", "24px");
+  viewer.style.setProperty("--viewer-scale", "0.92");
+  viewerModal.classList.remove("is-open");
+  viewerModal.classList.add("is-entering");
+  viewerModal.setAttribute("aria-hidden", "false");
+  activeViewerConfig = comboSelection[activeComboEditorIndex].config;
+  syncViewerHeader(activeViewerConfig);
+  syncViewerMeta(activeViewerConfig);
+  syncViewerActionState();
+
+  instances.forEach((item) => {
+    item.article.classList.remove("is-active");
+    item.article.setAttribute("aria-pressed", "false");
+  });
+
+  openAnimationFrame = requestAnimationFrame(() => {
+    openAnimationFrame = requestAnimationFrame(() => {
+      viewerModal.classList.add("is-open");
+      viewerModal.classList.remove("is-entering");
+      openAnimationFrame = 0;
+    });
+  });
+}
+
 function clearActiveInstance() {
   activeInstance = null;
+  activeViewMode = "single";
   document.body.classList.remove("modal-open");
   if (openAnimationFrame) {
     cancelAnimationFrame(openAnimationFrame);
@@ -1230,9 +2711,20 @@ function clearActiveInstance() {
   viewerControls.innerHTML = "";
   viewerFormula.textContent = "";
   viewerCode.textContent = "";
+  viewerBackgroundPath.setAttribute("d", "");
+  viewerBackgroundPath.setAttribute("opacity", "0");
   viewerPath.setAttribute("d", "");
   viewerTrailPath.setAttribute("d", "");
+  viewerSequenceBlock.hidden = true;
+  viewerSequenceList.innerHTML = "";
+  viewerSequenceNote.textContent = "";
+  activeComboStartTime = 0;
+  activeComboPlaybackState = null;
+  activeComboPlaybackIndex = -1;
+  activeComboPaused = false;
+  activeComboPausedAt = 0;
   activeViewerConfig = null;
+  syncViewerActionState();
 }
 
 instances.forEach((instance) => {
@@ -1244,25 +2736,53 @@ instances.forEach((instance) => {
       open();
     }
   });
+  instance.selectButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleComboSelection(instance.sourceIndex);
+  });
 });
 
 viewerClose.addEventListener("click", () => {
   clearActiveInstance();
 });
 
+viewerPlayPause.addEventListener("click", () => {
+  if (!isComboView()) {
+    return;
+  }
+  setComboPaused(!activeComboPaused);
+});
+
+comboPreview.addEventListener("click", () => {
+  setActiveComboView();
+});
+
+comboClear.addEventListener("click", () => {
+  clearComboSelection();
+});
+
 viewerCopy.addEventListener("click", async () => {
-  if (!activeInstance || !activeViewerConfig) {
+  if ((!activeInstance && !isComboView()) || !activeViewerConfig) {
     return;
   }
 
+  const comboOrder = isComboView()
+    ? [
+        "组合顺序",
+        ...comboSelection.map((item, index) => `${index + 1}. ${item.config.name}`),
+        "",
+      ]
+    : [];
+
   const textToCopy = [
-    `${activeViewerConfig.name}`,
+    `${isComboView() ? UI_TEXT.comboViewerTitle : activeViewerConfig.name}`,
     "",
+    ...comboOrder,
     "公式",
-    activeViewerConfig.formula,
+    viewerFormula.textContent,
     "",
     "代码",
-    formatCurveCode(activeViewerConfig),
+    viewerCode.textContent,
   ].join("\n");
 
   try {
@@ -1280,7 +2800,22 @@ viewerCopy.addEventListener("click", async () => {
 });
 
 viewerReset.addEventListener("click", () => {
-  if (!activeInstance) {
+  if (!activeInstance && !isComboView()) {
+    return;
+  }
+
+  if (isComboView()) {
+    const comboItem = comboSelection[activeComboEditorIndex];
+    if (!comboItem) {
+      return;
+    }
+    const resetItem = createComboItem(comboItem.sourceIndex);
+    comboItem.config = resetItem.config;
+    invalidateComboTrajectoryCache();
+    activeViewerConfig = comboItem.config;
+    syncViewerHeader(activeViewerConfig);
+    syncViewerMeta(activeViewerConfig);
+    refreshComboState({ restartPlayback: true });
     return;
   }
 
@@ -1300,19 +2835,33 @@ viewerControls.addEventListener("input", (event) => {
     return;
   }
 
-  const nextValue = key === "particleCount"
+  const nextValue = key === "particleCount" || key === "comboRepeatCount"
     ? Math.round(Number(target.value))
     : Number(target.value);
 
   activeViewerConfig[key] = nextValue;
-
   const valueEl = viewerControls.querySelector(`[data-value-key="${key}"]`);
   if (valueEl) {
     valueEl.textContent = formatControlValue(key, nextValue);
   }
 
-  viewerCode.textContent = formatCurveCode(activeViewerConfig);
+  if (isComboView()) {
+    invalidateComboTrajectoryCache();
+    viewerFormula.textContent = formatComboFormula();
+    viewerCode.textContent = formatComboCode();
+  } else {
+    viewerCode.textContent = formatCurveCode(activeViewerConfig);
+  }
   viewerPath.setAttribute("stroke-width", String(activeViewerConfig.strokeWidth));
+  viewerTrailPath.setAttribute("stroke-width", String(activeViewerConfig.strokeWidth));
+  renderViewerSequenceList();
+
+  if (isComboView()) {
+    renderComboBuilder();
+    if (key === "durationMs" || key === "comboRepeatCount" || key === "animationRate") {
+      restartComboPlayback();
+    }
+  }
 });
 
 viewerBackdrop.addEventListener("click", () => {
@@ -1320,7 +2869,7 @@ viewerBackdrop.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && activeInstance) {
+  if (event.key === "Escape" && (activeInstance || isComboView())) {
     clearActiveInstance();
   }
 });
@@ -1328,19 +2877,35 @@ document.addEventListener("keydown", (event) => {
 function renderInstance(instance, now) {
   const time = now - instance.startTime;
   const { config, group, path, trailPath, particles, phaseOffset } = instance;
+  const effectiveTime = time * getAnimationRate(config);
   const progress =
-    ((time + phaseOffset * config.durationMs) % config.durationMs) / config.durationMs;
-  const detailScale = getDetailScale(time, config, phaseOffset);
-  const rotation = getRotation(time, config, phaseOffset);
+    ((effectiveTime + phaseOffset * config.durationMs) % config.durationMs) / config.durationMs;
+  const detailScale = getDetailScale(effectiveTime, config, phaseOffset);
+  const breathScale = getBreathScale(detailScale);
+  const motionPhase = getMotionPhase(effectiveTime, config, phaseOffset);
+  const rotation = getRotation(effectiveTime, config, phaseOffset);
+  const pointSource = withBreathScale(
+    (sampleProgress) => config.point(sampleProgress, detailScale, config, motionPhase),
+    breathScale
+  );
+  const particleSource = {
+    particleCount: config.particleCount,
+    trailSpan: config.trailSpan,
+    strokeWidth: config.strokeWidth,
+    point: pointSource,
+  };
 
   group.setAttribute("transform", `rotate(${rotation} 50 50)`);
-  path.setAttribute("d", buildPath(config, detailScale));
+  path.setAttribute("d", buildPathFromPoint(pointSource));
   path.setAttribute("stroke-width", String(config.strokeWidth));
-  trailPath.setAttribute("d", buildTrailPath(config, detailScale, progress));
+  trailPath.setAttribute(
+    "d",
+    buildTrailPathFromPoint(pointSource, progress, config.trailSpan, 160, Boolean(config.closed))
+  );
   trailPath.setAttribute("stroke-width", String(config.strokeWidth));
 
   particles.forEach((node, index) => {
-    const particle = getParticle(config, index, progress, detailScale);
+    const particle = getParticleFromSource(particleSource, index, progress);
     node.setAttribute("cx", particle.x.toFixed(2));
     node.setAttribute("cy", particle.y.toFixed(2));
     node.setAttribute("r", particle.radius.toFixed(2));
@@ -1349,31 +2914,204 @@ function renderInstance(instance, now) {
 }
 
 function renderViewer(now) {
-  if (!activeInstance) {
+  if (!activeInstance && !isComboView()) {
     return;
   }
 
-  const time = now - activeInstance.startTime;
-  const { phaseOffset } = activeInstance;
-  const config = activeViewerConfig ?? activeInstance.config;
-  const progress =
-    ((time + phaseOffset * config.durationMs) % config.durationMs) / config.durationMs;
-  const detailScale = getDetailScale(time, config, phaseOffset);
-  const rotation = getRotation(time, config, phaseOffset);
+  const playbackNow = isComboView() && activeComboPaused ? activeComboPausedAt : now;
+  let config;
+  let progress;
+  let rotation;
+  let pointSource;
+  let pathD = "";
+  let particleSource;
+  let breathScale = 1;
+  let groupTransform = "";
+  let backgroundPathD = "";
+  let backgroundOpacity = 0;
+  let pathOpacity = 0.1;
+  let trailD = "";
+  let trailOpacity = 0.84;
+  let comboParticleSets = null;
 
-  viewerGroup.setAttribute("transform", `rotate(${rotation} 50 50)`);
-  viewerPath.setAttribute("d", buildPath(config, detailScale));
-  viewerPath.setAttribute("stroke-width", String(config.strokeWidth));
-  viewerTrailPath.setAttribute("d", buildTrailPath(config, detailScale, progress));
-  viewerTrailPath.setAttribute("stroke-width", String(config.strokeWidth));
+  if (isComboView()) {
+    const playback = getComboPlaybackState(playbackNow);
+    if (!playback) {
+      return;
+    }
+    activeComboPlaybackState = playback;
+    const editingItem = comboSelection[activeComboEditorIndex];
+    config = activeViewerConfig ?? editingItem.config;
+
+    if (activeComboPaused) {
+      const previewRuntime = createCurveRuntime(
+        config,
+        playbackNow - activeComboStartTime,
+        editingItem.phaseOffset
+      );
+      progress = previewRuntime.progress;
+      rotation = 0;
+      breathScale = previewRuntime.breathScale;
+      pointSource = createRuntimeDisplaySource(previewRuntime);
+      pathD = buildPathFromPoint(pointSource);
+      particleSource = {
+        particleCount: config.particleCount,
+        trailSpan: config.trailSpan,
+        strokeWidth: config.strokeWidth,
+        closed: Boolean(config.closed),
+        point: pointSource,
+      };
+      trailD = buildTrailPathFromPoint(
+        pointSource,
+        progress,
+        particleSource.trailSpan,
+        160,
+        Boolean(particleSource.closed)
+      );
+      if (activeComboPlaybackIndex !== activeComboEditorIndex) {
+        activeComboPlaybackIndex = activeComboEditorIndex;
+        renderViewerSequenceList();
+      }
+    } else {
+      progress = playback.progress;
+      rotation = playback.rotation;
+      breathScale = playback.breathScale ?? 1;
+      pointSource = playback.source ?? null;
+      pathD = playback.pathD;
+      backgroundPathD = playback.backgroundPathD ?? "";
+      backgroundOpacity = playback.backgroundOpacity ?? 0;
+      pathOpacity = playback.pathOpacity ?? 0.1;
+      trailD = playback.trailD ?? "";
+      trailOpacity = playback.trailOpacity ?? 0.84;
+      particleSource = {
+        particleCount: playback.particleCount,
+        trailSpan: playback.trailSpan,
+        strokeWidth: playback.strokeWidth,
+        closed: Boolean(playback.closed),
+        point: pointSource ?? (() => ({ x: 50, y: 50 })),
+      };
+      comboParticleSets = playback.particleSets ?? null;
+    }
+
+    if (!activeComboPaused && playback.dominantIndex !== activeComboPlaybackIndex) {
+      activeComboPlaybackIndex = playback.dominantIndex;
+      renderViewerSequenceList();
+    }
+    groupTransform = "";
+  } else {
+    activeComboPlaybackState = null;
+    const time = playbackNow - activeInstance.startTime;
+    const { phaseOffset } = activeInstance;
+    config = activeViewerConfig ?? activeInstance.config;
+    const effectiveTime = time * getAnimationRate(config);
+    progress =
+      ((effectiveTime + phaseOffset * config.durationMs) % config.durationMs) / config.durationMs;
+    rotation = getRotation(effectiveTime, config, phaseOffset);
+    const detailScale = getDetailScale(effectiveTime, config, phaseOffset);
+    const motionPhase = getMotionPhase(effectiveTime, config, phaseOffset);
+    breathScale = getBreathScale(detailScale);
+    pointSource = withBreathScale(
+      (sampleProgress) => config.point(sampleProgress, detailScale, config, motionPhase),
+      breathScale
+    );
+    pathD = buildPathFromPoint(pointSource);
+    particleSource = {
+      particleCount: config.particleCount,
+      trailSpan: config.trailSpan,
+      strokeWidth: config.strokeWidth,
+      closed: Boolean(config.closed),
+      point: pointSource,
+    };
+    groupTransform = `rotate(${rotation} 50 50)`;
+  }
+
+  viewerGroup.setAttribute("transform", groupTransform);
+  viewerBackgroundPath.setAttribute("d", backgroundPathD);
+  viewerBackgroundPath.setAttribute("opacity", String(backgroundOpacity));
+  viewerPath.setAttribute("d", pathD);
+  viewerPath.setAttribute("stroke-width", String(particleSource.strokeWidth));
+  viewerPath.setAttribute("opacity", String(pathOpacity));
+  viewerTrailPath.setAttribute(
+    "d",
+    trailD ||
+      buildTrailPathFromPoint(
+        pointSource,
+        progress,
+        particleSource.trailSpan,
+        160,
+        Boolean(particleSource.closed)
+      )
+  );
+  viewerTrailPath.setAttribute("stroke-width", String(particleSource.strokeWidth));
+  viewerTrailPath.setAttribute("opacity", String(trailOpacity));
+
+  if (comboParticleSets && comboParticleSets.length > 0) {
+    const totalRequested = comboParticleSets.reduce((sum, set) => sum + set.count, 0) || 1;
+    const normalizedCounts =
+      totalRequested <= viewerParticles.length
+        ? comboParticleSets.map((set) => set.count)
+        : comboParticleSets.map((set, setIndex) => {
+            if (setIndex === comboParticleSets.length - 1) {
+              return 0;
+            }
+            return Math.max(
+              1,
+              Math.round((set.count / totalRequested) * viewerParticles.length)
+            );
+          });
+    if (totalRequested > viewerParticles.length && normalizedCounts.length > 0) {
+      const assigned = normalizedCounts.slice(0, -1).reduce((sum, count) => sum + count, 0);
+      normalizedCounts[normalizedCounts.length - 1] = Math.max(
+        1,
+        viewerParticles.length - assigned
+      );
+    }
+    let particleCursor = 0;
+
+    comboParticleSets.forEach((set, setIndex) => {
+      const remainingSlots = viewerParticles.length - particleCursor;
+      if (remainingSlots <= 0) {
+        return;
+      }
+      const drawCount = Math.min(remainingSlots, normalizedCounts[setIndex] ?? 0);
+
+      for (let index = 0; index < drawCount; index += 1) {
+        const node = viewerParticles[particleCursor + index];
+        const particle = getParticleFromSource(
+          {
+            particleCount: drawCount,
+            trailSpan: set.trailSpan,
+            strokeWidth: set.strokeWidth,
+            point: set.source,
+          },
+          index,
+          set.progress
+        );
+        node.setAttribute("cx", particle.x.toFixed(2));
+        node.setAttribute("cy", particle.y.toFixed(2));
+        node.setAttribute("r", (particle.radius * 1.35 * set.radiusScale).toFixed(2));
+        node.setAttribute(
+          "opacity",
+          Math.min(1, (particle.opacity + 0.04) * set.opacityScale).toFixed(3)
+        );
+      }
+
+      particleCursor += drawCount;
+    });
+
+    for (let index = particleCursor; index < viewerParticles.length; index += 1) {
+      viewerParticles[index].setAttribute("opacity", "0");
+    }
+    return;
+  }
 
   viewerParticles.forEach((node, index) => {
-    if (index >= config.particleCount) {
+    if (index >= particleSource.particleCount) {
       node.setAttribute("opacity", "0");
       return;
     }
 
-    const particle = getParticle(config, index, progress, detailScale);
+    const particle = getParticleFromSource(particleSource, index, progress);
     node.setAttribute("cx", particle.x.toFixed(2));
     node.setAttribute("cy", particle.y.toFixed(2));
     node.setAttribute("r", (particle.radius * 1.35).toFixed(2));
